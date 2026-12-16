@@ -125,6 +125,24 @@ main,.card,.sheet{max-width:100%}
 .sheet{max-height:92dvh;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 .modal{height:100dvh}
 .wk,.calchips{overscroll-behavior-x:contain}
+/* iPhone-Fixes 2: Gehalt & Einstellungen */
+.grid2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.grid3{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)}
+@media(max-width:520px){.grid3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.grid3>:last-child{grid-column:1/-1}}
+input[type=date],input[type=time],input[type=month],input[type=number]{width:100%;min-width:0;max-width:100%}
+input[type=color]{flex:none;-webkit-appearance:none;appearance:none}
+.card{min-width:0;overflow-wrap:anywhere}
+.card>.row.between,.card .row.between{min-width:0}
+.row>span{min-width:0}
+.tscroll{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -4px;padding:0 4px}
+.tscroll table{font-size:12px;white-space:nowrap}
+.tscroll td,.tscroll th{padding:6px 5px}
+.gjob{display:flex;align-items:center;gap:8px;padding:6px 0}
+.gjob .gname{flex:1;min-width:0;display:flex;flex-direction:column}
+.gjob .gname .mute{font-size:12px}
+.gjob b{flex:none}
+main{overflow-x:hidden}
+.card{overflow:hidden}
 </style>
 </head>
 <body>
@@ -1009,16 +1027,16 @@ function vGeld(m) {
   const self = s.jobs.find(j => j.type === 'selbst');
   const inc = (d.income || []).filter(i => i.date.startsWith(y + '-' + L.pad(mo + 1))).sort((a, b) => a.date < b.date ? 1 : -1);
   m.innerHTML = `<div class="row between" style="margin:8px 0"><button class="btn sec sm" id="gp">‹</button><b>${MON[mo]} ${y}</b><button class="btn sec sm" id="gn">›</button></div>
-  <div class="card">${s.jobs.map(j => { const r = sm.jobs[j.id]; return `<div class="row between" style="padding:6px 0"><span class="row"><span class="dot" style="background:${j.color}"></span>${esc(j.name)}<span class="mute">${j.type === 'werkstudent' ? `${L.fmtH(r.minutes)} × ${eur(+j.rate || 0)}` : j.type === 'minijob' ? 'Festgehalt' : 'Einnahmen'}</span></span><b>${eur(r.amount)}</b></div>`; }).join('')}
+  <div class="card">${s.jobs.map(j => { const r = sm.jobs[j.id]; return `<div class="gjob"><span class="dot" style="background:${j.color}"></span><span class="gname"><span>${esc(j.name)}</span><span class="mute">${j.type === 'werkstudent' ? `${L.fmtH(r.minutes)} × ${eur(+j.rate || 0)}` : j.type === 'minijob' ? 'Festgehalt' : 'Einnahmen'}</span></span><b>${eur(r.amount)}</b></div>`; }).join('')}
   <div class="row between" style="border-top:2px solid var(--line);padding-top:8px;margin-top:4px"><b>Gesamt ${MON[mo]}</b><b class="big" style="font-size:20px">${eur(sm.total)}</b></div>
   <div class="mute">Brutto-Übersicht. Werkstudent = gerundete Stunden × Stundenlohn.</div></div>
   ${self ? `<div class="card"><h2>Einnahmen ${esc(self.name)}</h2>
   <div class="grid3"><input type="date" id="id" value="${L.dateKey(new Date())}"><input type="number" id="ib" placeholder="Betrag €" step="0.01"><select id="ip">${projOptions(self.id, '')}</select></div>
   <button class="btn block" id="iadd" style="margin-top:8px">+ Einnahme eintragen</button>
   <div class="list" style="margin-top:6px">${inc.map(i => `<div class="item" style="cursor:default"><div class="grow"><b>${eur(+i.betrag)}</b> <span class="mute">${L.fmtDate(i.date)} · ${esc(i.projekt || '')}</span></div><button class="btn sec sm" data-idel="${i.id}">✕</button></div>`).join('') || '<div class="mute">Keine Einnahmen in diesem Monat.</div>'}</div></div>` : ''}
-  <div class="card"><h2>Jahr ${y}</h2><table><tr><th>Monat</th>${s.jobs.map(j => `<th class="r">${esc(j.name.slice(0, 10))}</th>`).join('')}<th class="r">Summe</th></tr>
+  <div class="card"><h2>Jahr ${y}</h2><div class="tscroll"><table><tr><th>Monat</th>${s.jobs.map(j => `<th class="r">${esc(j.name.slice(0, 10))}</th>`).join('')}<th class="r">Summe</th></tr>
   ${months.map((r, i) => `<tr><td>${MON[i].slice(0, 3)}</td>${s.jobs.map(j => `<td class="r">${r.jobs[j.id].amount ? eur(r.jobs[j.id].amount).replace(/\s?€/, '') : '–'}</td>`).join('')}<td class="r"><b>${eur(r.total).replace(/\s?€/, '')}</b></td></tr>`).join('')}
-  <tr><td><b>Gesamt</b></td>${s.jobs.map(j => `<td class="r"><b>${eur(months.reduce((a, r) => a + r.jobs[j.id].amount, 0)).replace(/\s?€/, '')}</b></td>`).join('')}<td class="r"><b>${eur(yTot)}</b></td></tr></table></div>`;
+  <tr><td><b>Gesamt</b></td>${s.jobs.map(j => `<td class="r"><b>${eur(months.reduce((a, r) => a + r.jobs[j.id].amount, 0)).replace(/\s?€/, '')}</b></td>`).join('')}<td class="r"><b>${eur(yTot)}</b></td></tr></table></div></div>`;
   $('#gp').onclick = () => { moneyRef = new Date(y, mo - 1, 1); renderMainOnly(); };
   $('#gn').onclick = () => { moneyRef = new Date(y, mo + 1, 1); renderMainOnly(); };
   if (self) {
