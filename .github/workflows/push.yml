@@ -1,0 +1,44 @@
+name: Stundo Push
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: stundo-push
+  cancel-in-progress: false
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Pakete installieren
+        working-directory: push
+        run: npm install --no-audit --no-fund
+      - name: Push-Nachrichten senden
+        run: node push/send.js
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+      - name: Lebenszeichen
+        if: always()
+        run: |
+          last=$(git log -1 --format=%ct)
+          now=$(date +%s)
+          if [ $(( (now - last) / 86400 )) -ge 40 ]; then
+            date -u > .lebenszeichen
+            git config user.name "stundo-bot"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add .lebenszeichen
+            git commit -m "Lebenszeichen"
+            git push
+          fi
