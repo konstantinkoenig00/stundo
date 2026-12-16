@@ -37,7 +37,7 @@ nav button.on{color:var(--brand);font-weight:600}
 .btn.sm{padding:6px 10px;font-size:13px}
 .btn.block{width:100%}
 .btn:disabled{opacity:.5}
-.jobbtn{flex:1 1 0;min-width:0;font-size:13px;display:flex;flex-direction:column;align-items:center;gap:2px;overflow-wrap:anywhere;border:2px solid var(--line);background:#fff;border-radius:12px;padding:12px 6px;font-weight:600;cursor:pointer}
+.jobbtn{flex:1 1 0;min-width:0;font-size:13px;display:flex;flex-direction:column;align-items:center;gap:2px;overflow-wrap:anywhere;hyphens:auto;-webkit-hyphens:auto;border:2px solid var(--line);background:#fff;border-radius:12px;padding:12px 6px;font-weight:600;cursor:pointer}
 .dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
 .ampel{display:flex;gap:16px;align-items:center}
 .ring{width:110px;height:110px;flex:none}
@@ -81,7 +81,6 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--brand)}
 .ev{position:absolute;left:2px;right:2px;border-radius:6px;padding:2px 4px;font-size:10px;line-height:1.2;overflow:hidden;color:#fff;cursor:pointer}
 .ev.slot{background:repeating-linear-gradient(45deg,#e5e7eb,#e5e7eb 4px,#f3f4f6 4px,#f3f4f6 8px);color:#374151;border:1px solid #d1d5db}
 .ev.fixed{opacity:.45;border:1px dashed #fff}
-.ev.fb{background:#bbf7d0;color:#166534;border:1px solid #86efac;font-weight:600}
 .tchip{display:block;font-size:10px;background:#fef3c7;color:#92400e;border-radius:4px;padding:1px 3px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* Monat */
 .mo{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
@@ -102,40 +101,341 @@ td.r,th.r{text-align:right}
 .done{text-decoration:line-through;color:var(--mute)}
 #print{display:none}
 @media print{body>*{display:none!important}#print{display:block!important;padding:20px;font-size:12px}#print table{font-size:11px}}
+.ev.plan{background:#fff!important;border:2px solid var(--c);color:var(--ink)}
+.calchips{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px;-webkit-overflow-scrolling:touch}
+.calchips button{flex:none;border:1.5px solid var(--c);background:#fff;color:var(--ink);border-radius:99px;padding:5px 12px;font-size:13px;font-weight:600}
+.calchips button.on{background:var(--c);color:#fff}
+.evrow{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.evrow:last-child{border-bottom:0}
+.evbar{width:4px;align-self:stretch;border-radius:4px;flex:none}
+.dayhead{font-size:12px;font-weight:700;color:var(--mute);margin:12px 0 2px;text-transform:uppercase;letter-spacing:.4px}
+.stopbox{background:#f8faf9;border-radius:12px;padding:10px;margin-top:10px}
+.bigstart{font-size:18px;padding:16px}
 </style>
 </head>
 <body>
 <div id="app"></div>
-<div id="print"></div>
 <script src="config.js"></script>
-<script src="logic.js"></script>
+<script>
+/*LOGIC-START*/
+/* Stundo – Rechenlogik (Browser + Node) */
+(function (root) {
+  'use strict';
+  var L = {};
+
+  L.DEFAULT_SETTINGS = {
+    jobs: [
+      { id: 'ws', name: 'Werkstudent', type: 'werkstudent', color: '#2563eb', rate: 15 },
+      { id: 'mj', name: 'Minijob', type: 'minijob', color: '#16a34a', hoursWeek: 6 },
+      { id: 'se', name: 'Selbstständigkeit', type: 'selbst', color: '#d97706' }
+    ],
+    minijobSalary: { '2026': 603, '2027': 633 },
+    // 20-h-Phasen (Vorlesungszeit inkl. Prüfungszeiträume, sichere Variante)
+    semesters: [
+      { id: 'ws2627', name: 'WS 2026/27', start: '2026-10-01', end: '2027-02-17',
+        note: 'Vorlesungen 01.10.–22.01. + 1. Prüfungszeitraum bis 17.02.2027' },
+      { id: 'ss27', name: 'SS 2027', start: '2027-03-08', end: '2027-06-25',
+        note: 'Ab 2. Prüfungszeitraum WS (08.03.), Vorlesungen bis 25.06.2027. Prüfungszeitraum SS 2027 ergänzen, sobald veröffentlicht!' }
+    ],
+    limit: 20,
+    warnAt: 16,
+    ferienLimit: 40,
+    allowException: false,
+    rounding: 30,
+    dayFrom: '07:00',
+    dayTo: '22:00',
+    maxDay: 10
+  };
+
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  L.pad = pad;
+  L.dateKey = function (d) { d = new Date(d); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+  L.parseKey = function (k) { var p = k.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); };
+  L.addDays = function (d, n) { var x = new Date(d); x.setDate(x.getDate() + n); return x; };
+  L.weekStart = function (d) { var x = new Date(d); x.setHours(0, 0, 0, 0); var wd = (x.getDay() + 6) % 7; x.setDate(x.getDate() - wd); return x; };
+  L.weekday = function (d) { return ((new Date(d).getDay() + 6) % 7) + 1; }; // 1=Mo..7=So
+  L.hm = function (s) { var p = (s || '0:0').split(':'); return (+p[0]) * 60 + (+p[1]); };
+  L.fmtHM = function (m) { m = Math.round(m); return pad(Math.floor(m / 60)) + ':' + pad(m % 60); };
+  L.fmtH = function (min) { var h = min / 60; return (Math.round(h * 10) / 10).toString().replace('.', ',') + ' h'; };
+  L.isoWeek = function (d) {
+    var x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() + 3 - (x.getDay() + 6) % 7);
+    var w1 = new Date(x.getFullYear(), 0, 4);
+    return 1 + Math.round(((x - w1) / 864e5 - 3 + (w1.getDay() + 6) % 7) / 7);
+  };
+
+  L.jobById = function (s, id) { for (var i = 0; i < s.jobs.length; i++) if (s.jobs[i].id === id) return s.jobs[i]; return null; };
+  L.isEmployed = function (s, jobId) { var j = L.jobById(s, jobId); return !!j && (j.type === 'werkstudent' || j.type === 'minijob'); };
+
+  // Ist-Minuten und gerundete Minuten (immer auf nächste halbe Stunde auf)
+  L.rawMin = function (e) { return Math.max(0, (new Date(e.end) - new Date(e.start)) / 60000 - (+e.pause || 0)); };
+  L.roundedMin = function (e, step) {
+    step = step || 30; var r = L.rawMin(e);
+    if (r <= 0) return 0;
+    return Math.ceil((r - 1e-9) / step) * step;
+  };
+
+  // Phase eines Tages
+  L.phaseOfDay = function (dateKey, s) {
+    for (var i = 0; i < s.semesters.length; i++) {
+      var p = s.semesters[i];
+      if (dateKey >= p.start && dateKey <= p.end) return { type: 'vorlesung', sem: p };
+    }
+    return { type: 'frei', sem: null };
+  };
+  // Woche zählt als Vorlesungswoche, sobald ein Tag drin liegt (sichere Variante)
+  L.phaseOfWeek = function (monday, s) {
+    for (var i = 0; i < 7; i++) {
+      var ph = L.phaseOfDay(L.dateKey(L.addDays(monday, i)), s);
+      if (ph.type === 'vorlesung') return ph;
+    }
+    return { type: 'frei', sem: null };
+  };
+  L.weekLimit = function (monday, s) {
+    var ph = L.phaseOfWeek(monday, s);
+    if (ph.type === 'vorlesung') return s.allowException ? s.ferienLimit : s.limit;
+    return s.ferienLimit;
+  };
+
+  L.entriesInRange = function (entries, from, to) {
+    return entries.filter(function (e) { var t = new Date(e.start); return t >= from && t < to; });
+  };
+  L.weekMinutes = function (entries, monday, s) {
+    var to = L.addDays(monday, 7), byJob = {}, total = 0;
+    L.entriesInRange(entries, monday, to).forEach(function (e) {
+      var m = L.roundedMin(e, s.rounding); total += m; byJob[e.jobId] = (byJob[e.jobId] || 0) + m;
+    });
+    return { total: total, byJob: byJob };
+  };
+
+  // Wochen über 20 h in den letzten 52 Wochen (rollierendes Zeitjahr)
+  L.weeksOver = function (entries, ref, s) {
+    var mon = L.weekStart(ref), n = 0, list = [];
+    for (var i = 0; i < 52; i++) {
+      var m = L.addDays(mon, -7 * i);
+      if (L.weekMinutes(entries, m, s).total > s.limit * 60) { n++; list.push(L.dateKey(m)); }
+    }
+    return { count: n, weeks: list };
+  };
+
+  /* ---------- Kalender & Termine ---------- */
+  L.EXTRA_CALS = [
+    { id: 'uni', name: 'Uni', color: '#7c3aed' },
+    { id: 'privat', name: 'Privat', color: '#db2777' }
+  ];
+  L.calInfo = function (s, id) {
+    var j = L.jobById(s, id); if (j) return { id: j.id, name: j.name, color: j.color, job: true };
+    for (var i = 0; i < L.EXTRA_CALS.length; i++) if (L.EXTRA_CALS[i].id === id) return Object.assign({ job: false }, L.EXTRA_CALS[i]);
+    return { id: id, name: '?', color: '#999', job: false };
+  };
+  L.potName = function (s) {
+    var j = s.jobs.filter(function (x) { return x.type === 'selbst'; })[0];
+    return j ? (j.firma || j.name) : 'Selbstständigkeit';
+  };
+  function at(key, hm) { var d = L.parseKey(key), m = L.hm(hm); d.setHours(Math.floor(m / 60), m % 60, 0, 0); return d; }
+  L.at = at;
+  // alle Vorkommen von Terminen zwischen fromKey und toKey (inkl.)
+  L.occurrences = function (events, fromKey, toKey) {
+    var out = [];
+    (events || []).forEach(function (ev) {
+      if (!ev.date) return;
+      var rep = ev.repeat || 'none', until = ev.until || toKey, skip = ev.skip || [];
+      var last = until < toKey ? until : toKey;
+      var push = function (k) {
+        if (k < fromKey || k > toKey || skip.indexOf(k) >= 0) return;
+        var st = at(k, ev.from || '00:00'), en = at(k, ev.to || ev.from || '00:00');
+        if (en <= st) en = new Date(en.getTime() + 864e5);
+        out.push({ ev: ev, date: k, key: ev.id + '_' + k, start: st, end: en });
+      };
+      if (rep === 'none') { push(ev.date); return; }
+      var d0 = L.parseKey(ev.date), n = 0, k = ev.date;
+      while (k <= last && n < 2000) {
+        push(k); n++;
+        var d;
+        if (rep === 'daily') d = L.addDays(d0, n);
+        else if (rep === 'weekly') d = L.addDays(d0, 7 * n);
+        else if (rep === 'biweekly') d = L.addDays(d0, 14 * n);
+        else if (rep === 'monthly') { d = new Date(d0.getFullYear(), d0.getMonth() + n, d0.getDate()); if (d.getDate() !== d0.getDate()) { k = L.dateKey(new Date(d0.getFullYear(), d0.getMonth() + n + 1, 1)); if (k > last) break; continue; } }
+        else break;
+        k = L.dateKey(d);
+      }
+    });
+    return out.sort(function (a, b) { return a.start - b.start; });
+  };
+
+  // Minuten, die noch durch geplante Job-Termine belegt sind (ab now bis Wochenende bzw. Tagesende)
+  L.plannedRest = function (data, now, untilDate) {
+    var s = data.settings, tot = 0, t = data.timer;
+    var occ = L.occurrences(data.events, L.dateKey(now), L.dateKey(L.addDays(untilDate, -1)));
+    occ.forEach(function (o) {
+      if (!L.jobById(s, o.ev.cal)) return;
+      if (o.end <= now || o.start >= untilDate) return;
+      if (t && t.eventKey === o.key) return;
+      if ((data.entries || []).some(function (e) { return e.eventKey === o.key; })) return;
+      var a = Math.max(+o.start, +now), b = Math.min(+o.end, +untilDate);
+      tot += Math.max(0, (b - a) / 6e4);
+    });
+    if (t) {
+      if (t.stopAt && new Date(t.stopAt) > now) tot += Math.max(0, (Math.min(+new Date(t.stopAt), +untilDate) - now) / 6e4);
+    }
+    return tot;
+  };
+  L.timerMin = function (data, now) { var t = data.timer; return t ? Math.max(0, (now - new Date(t.start)) / 6e4) : 0; };
+
+  // Potenzial Selbstständigkeit
+  L.freiraum = function (data, now) {
+    var s = data.settings, entries = data.entries;
+    var mon = L.weekStart(now), limit = L.weekLimit(mon, s) * 60;
+    var run = L.timerMin(data, now);
+    var wm = L.weekMinutes(entries, mon, s).total + run;
+    var planned = L.plannedRest(data, now, L.addDays(mon, 7));
+    var week = Math.max(0, limit - wm - planned);
+    var key = L.dateKey(now), nowMin = now.getHours() * 60 + now.getMinutes();
+    var todayDone = L.dayMinutes(entries, key, s, false) + run;
+    var todayPlanned = L.plannedRest(data, now, L.addDays(L.parseKey(key), 1));
+    var dayCap = Math.max(0, s.maxDay * 60 - todayDone - todayPlanned);
+    var endOfDay = L.hm(s.dayTo) - nowMin;
+    var today = Math.max(0, Math.min(week, dayCap, Math.max(0, endOfDay)));
+    today = Math.floor(today / 30) * 30; week = Math.floor(week / 30) * 30;
+    return { week: week, today: today, limit: limit, done: wm, planned: planned };
+  };
+
+  // Monatsnachweis für einen Job
+  L.monthReport = function (data, jobId, year, month) {
+    var s = data.settings, first = new Date(year, month, 1), next = new Date(year, month + 1, 1), weeks = [], total = 0;
+    for (var w = L.weekStart(first); w < next; w = L.addDays(w, 7)) {
+      var we = L.addDays(w, 7), wk = { mon: w, kw: L.isoWeek(w), from: w < first ? first : w, to: L.addDays(we < next ? we : next, -1), rows: [], partial: w < first || we > next };
+      L.entriesInRange(data.entries, w < first ? first : w, we < next ? we : next)
+        .filter(function (e) { return e.jobId === jobId; })
+        .sort(function (a, b) { return new Date(a.start) - new Date(b.start); })
+        .forEach(function (e) { var m = L.roundedMin(e, s.rounding); wk.rows.push({ entry: e, min: m }); });
+      var all = L.weekMinutes(data.entries, w, s);
+      wk.jobMonth = wk.rows.reduce(function (a, r) { return a + r.min; }, 0);
+      wk.jobWeek = all.byJob[jobId] || 0;
+      wk.otherWeek = all.total - wk.jobWeek;
+      wk.totalWeek = all.total;
+      total += wk.jobMonth;
+      if (wk.rows.length || wk.totalWeek) weeks.push(wk);
+    }
+    return { weeks: weeks, total: total };
+  };
+
+  L.dayMinutes = function (entries, key, s, onlyEmployed) {
+    var t = 0;
+    entries.forEach(function (e) {
+      if (L.dateKey(e.start) !== key) return;
+      if (onlyEmployed && !L.isEmployed(s, e.jobId)) return;
+      t += L.roundedMin(e, s.rounding);
+    });
+    return t;
+  };
+
+  // Tagesprüfungen (Arbeitszeitgesetz, für angestellte Jobs)
+  L.dayChecks = function (data, key) {
+    var s = data.settings, warn = [];
+    var emp = data.entries.filter(function (e) { return L.dateKey(e.start) === key && L.isEmployed(s, e.jobId); })
+      .sort(function (a, b) { return new Date(a.start) - new Date(b.start); });
+    var all = L.dayMinutes(data.entries, key, s, false);
+    var empMin = 0; emp.forEach(function (e) { empMin += L.rawMin(e); });
+    if (all > s.maxDay * 60) warn.push('Mehr als ' + s.maxDay + ' h Arbeit am ' + fmtDate(key) + '.');
+    // Pausen: ab 6 h 30 min, ab 9 h 45 min (Pause + Lücken zwischen Einträgen)
+    if (emp.length) {
+      var pause = 0; emp.forEach(function (e) { pause += +e.pause || 0; });
+      for (var i = 1; i < emp.length; i++) pause += Math.max(0, (new Date(emp[i].start) - new Date(emp[i - 1].end)) / 60000);
+      if (empMin > 9 * 60 && pause < 45) warn.push('Über 9 h (angestellt) – mind. 45 min Pause nötig.');
+      else if (empMin > 6 * 60 && pause < 30) warn.push('Über 6 h (angestellt) – mind. 30 min Pause nötig.');
+      // Ruhezeit 11 h zum Vortag
+      var prevKey = L.dateKey(L.addDays(L.parseKey(key), -1));
+      var prev = data.entries.filter(function (e) { return L.dateKey(e.start) === prevKey && L.isEmployed(s, e.jobId); });
+      if (prev.length) {
+        var lastEnd = Math.max.apply(null, prev.map(function (e) { return +new Date(e.end); }));
+        var gap = (new Date(emp[0].start) - lastEnd) / 36e5;
+        if (gap < 11) warn.push('Nur ' + (Math.round(gap * 10) / 10).toString().replace('.', ',') + ' h Ruhezeit seit gestern (mind. 11 h).');
+      }
+    }
+    return warn;
+  };
+
+  function fmtDate(key) { var p = key.split('-'); return p[2] + '.' + p[1] + '.'; }
+  L.fmtDate = fmtDate;
+
+  // Wochenstatus für Ampel
+  L.weekStatus = function (data, ref) {
+    var s = data.settings, mon = L.weekStart(ref), ph = L.phaseOfWeek(mon, s);
+    var min = L.weekMinutes(data.entries, mon, s).total, h = min / 60;
+    var color = 'green', msg = '';
+    if (ph.type === 'vorlesung') {
+      if (h > s.limit) { color = 'red'; msg = s.allowException ? 'Über 20 h – zählt für das 26-Wochen-Konto. Nur abends/nachts/Wochenende erlaubt!' : 'Über 20 h in der Vorlesungszeit – Werkstudentenstatus in Gefahr!'; }
+      else if (h >= s.limit) { color = 'red'; msg = '20 h erreicht – diese Woche nicht mehr arbeiten.'; }
+      else if (h >= s.warnAt) { color = 'yellow'; msg = 'Bald an der 20-h-Grenze.'; }
+    } else {
+      if (h > s.limit) { color = 'yellow'; msg = 'Über 20 h (Semesterferien) – zählt für das 26-Wochen-Konto.'; }
+      if (h > s.ferienLimit) { color = 'red'; msg = 'Über ' + s.ferienLimit + ' h in dieser Woche.'; }
+    }
+    return { min: min, phase: ph, color: color, msg: msg, limit: L.weekLimit(mon, s) };
+  };
+
+  // Gehalt eines Monats
+  L.salaryMonth = function (data, year, month) {
+    var s = data.settings, from = new Date(year, month, 1), to = new Date(year, month + 1, 1), res = { jobs: {}, total: 0 };
+    s.jobs.forEach(function (j) {
+      var mins = 0;
+      L.entriesInRange(data.entries, from, to).forEach(function (e) { if (e.jobId === j.id) mins += L.roundedMin(e, s.rounding); });
+      var amount = 0;
+      if (j.type === 'werkstudent') amount = mins / 60 * (+j.rate || 0);
+      else if (j.type === 'minijob') amount = +(s.minijobSalary[String(year)] || s.minijobSalary[Object.keys(s.minijobSalary).sort().pop()] || 0);
+      else if (j.type === 'selbst') (data.income || []).forEach(function (i) { var d = L.parseKey(i.date); if (d >= from && d < to && (!i.jobId || i.jobId === j.id)) amount += +i.betrag || 0; });
+      res.jobs[j.id] = { minutes: mins, amount: amount };
+      res.total += amount;
+    });
+    return res;
+  };
+
+  // nächstes freies Semester fehlt?
+  L.semesterReminder = function (s, today) {
+    var key = L.dateKey(today), last = '';
+    s.semesters.forEach(function (p) { if (p.end > last) last = p.end; });
+    if (!last) return 'Bitte Semestertermine der HTWG eintragen.';
+    var diff = (L.parseKey(last) - L.parseKey(key)) / 864e5;
+    if (diff < 45) return 'Die eingetragenen HTWG-Termine enden am ' + fmtDate(last) + last.slice(0, 4) + ' – bitte nächstes Semester eintragen.';
+    return '';
+  };
+
+  root.StundoLogic = L;
+  if (typeof module !== 'undefined' && module.exports) module.exports = L;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+/*LOGIC-END*/
+</script>
 <script type="module">
 const L = window.StundoLogic;
 const CFG = window.STUNDO_CONFIG || {};
 const FB_VER = '10.12.2';
 const DEMO = !(CFG.firebase && CFG.firebase.apiKey);
 const $ = s => document.querySelector(s);
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
-const eur = n => (Math.round(n * 100) / 100).toLocaleString('de-DE', {style:'currency', currency:'EUR'});
-const WD = ['Mo','Di','Mi','Do','Fr','Sa','So'];
-const MON = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+const eur = n => (Math.round(n * 100) / 100).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
+const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+const MON = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+const REP = { none: 'keine', daily: 'täglich', weekly: 'wöchentlich', biweekly: 'alle 2 Wochen', monthly: 'monatlich' };
 const clone = o => JSON.parse(JSON.stringify(o));
+const h1 = min => (Math.round(min / 60 * 10) / 10).toFixed(1).replace('.', ',');
 
 /* ---------------- Speicher (Firebase oder Demo) ---------------- */
-const S = { data: { settings: clone(L.DEFAULT_SETTINGS), entries: [], todos: [], slots: [], income: [], timer: null, sent: {} }, user: null, fb: null };
-const COLLS = ['entries', 'todos', 'slots', 'income'];
-
+const S = { data: { settings: clone(L.DEFAULT_SETTINGS), entries: [], todos: [], events: [], projects: [], income: [], timer: null, sent: {} }, user: null, fb: null, loaded: {} };
+const COLLS = ['entries', 'todos', 'events', 'projects', 'income'];
 function mergeSettings(s) {
-  const d = clone(L.DEFAULT_SETTINGS);
-  return Object.assign(d, s || {});
+  const d = clone(L.DEFAULT_SETTINGS), o = Object.assign(d, s || {});
+  if (!o.profile) o.profile = { name: '' };
+  return o;
 }
-
 const Store = {
   async init() {
     if (DEMO) {
-      try { const raw = localStorage.getItem('stundo-demo'); if (raw) { const d = JSON.parse(raw); S.data = Object.assign(S.data, d); S.data.settings = mergeSettings(d.settings); } } catch (e) {}
-      S.user = { email: 'Demo-Modus' };
+      try { const raw = localStorage.getItem('stundo-demo'); if (raw) { const d = JSON.parse(raw); Object.assign(S.data, d); } } catch (e) {}
+      S.data.settings = mergeSettings(S.data.settings);
+      COLLS.forEach(c => { if (!Array.isArray(S.data[c])) S.data[c] = []; });
+      S.user = { email: 'Demo-Modus' }; S.ready = true;
       return true;
     }
     const app = await import(`https://www.gstatic.com/firebasejs/${FB_VER}/firebase-app.js`);
@@ -148,14 +448,16 @@ const Store = {
   listen() {
     const { fs, db } = S.fb, base = ['users', S.user.uid];
     if (S.unsubs) S.unsubs.forEach(f => f());
-    S.unsubs = [];
+    S.unsubs = []; S.loaded = {};
+    const mark = k => { S.loaded[k] = true; if (!S.ready && S.loaded.user && COLLS.every(c => S.loaded[c])) { S.ready = true; setTimeout(runPending, 50); } };
     S.unsubs.push(fs.onSnapshot(fs.doc(db, ...base), snap => {
       const d = snap.data();
       if (!d) { fs.setDoc(fs.doc(db, ...base), { settings: clone(L.DEFAULT_SETTINGS), timer: null, email: S.user.email }, { merge: true }); return; }
-      S.data.settings = mergeSettings(d.settings); S.data.timer = d.timer || null; S.data.sent = d.sent || {}; render();
+      S.data.settings = mergeSettings(d.settings); S.data.timer = d.timer || null; S.data.sent = d.sent || {};
+      mark('user'); render();
     }));
     COLLS.forEach(c => S.unsubs.push(fs.onSnapshot(fs.collection(db, ...base, c), snap => {
-      S.data[c] = snap.docs.map(x => Object.assign({ id: x.id }, x.data())); render();
+      S.data[c] = snap.docs.map(x => Object.assign({ id: x.id }, x.data())); mark(c); render();
     })));
   },
   persistLocal() { if (DEMO) localStorage.setItem('stundo-demo', JSON.stringify(S.data)); },
@@ -193,7 +495,11 @@ const Store = {
 };
 
 /* ---------------- Hilfen ---------------- */
-let view = 'heute', calMode = 'woche', calRef = new Date(), moneyRef = new Date(), tick = null;
+let view = 'heute', calMode = 'woche', calRef = new Date(), moneyRef = new Date(), tick = null, calFilter = 'all';
+const params = new URLSearchParams(location.search);
+let pending = params.get('a') ? { a: params.get('a'), ev: params.get('ev'), m: params.get('m') } : null;
+if (pending) history.replaceState(null, '', location.pathname);
+
 function toast(t, ms = 3200) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), ms); }
 async function notify(title, body) {
   try {
@@ -204,42 +510,50 @@ async function notify(title, body) {
   toast(title + ' – ' + body, 5000);
 }
 const job = id => L.jobById(S.data.settings, id) || { name: '?', color: '#999', type: '' };
+const cal = id => L.calInfo(S.data.settings, id);
+const proj = id => S.data.projects.find(p => p.id === id);
 const timeOf = iso => { const d = new Date(iso); return L.pad(d.getHours()) + ':' + L.pad(d.getMinutes()); };
 const dShort = d => WD[(new Date(d).getDay() + 6) % 7] + ', ' + L.fmtDate(L.dateKey(d));
+const dLong = key => L.fmtDate(key) + key.slice(0, 4);
 function semName(ph) { return ph.type === 'vorlesung' ? 'Vorlesungszeit' + (ph.sem ? ' · ' + ph.sem.name : '') : 'Semesterferien'; }
 function sortedEntries() { return S.data.entries.slice().sort((a, b) => new Date(b.start) - new Date(a.start)); }
+function allCals() { return [...S.data.settings.jobs.map(j => ({ id: j.id, name: j.name, color: j.color })), ...L.EXTRA_CALS]; }
+function occBetween(fromKey, toKey) { return L.occurrences(S.data.events, fromKey, toKey); }
+function findOcc(key) { if (!key) return null; const i = key.lastIndexOf('_'); const d = key.slice(i + 1); return occBetween(d, d).find(o => o.key === key) || null; }
+function entryId(t) { return 't' + Date.parse(t.start); }
 
 const ICON = {
   heute: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   kalender: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
-  todos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg>',
+  orga: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg>',
   geld: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="13" rx="2"/><circle cx="12" cy="12.5" r="3"/></svg>',
-  mehr: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>'
+  mehr: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>'
 };
 
 /* ---------------- Render ---------------- */
 function render() {
   const app = $('#app');
   if (!S.user) { renderLogin(app); return; }
+  autoStopCheck();
   if (document.querySelector('.modal')) { renderMainOnly(); return; }
   const ph = L.phaseOfWeek(L.weekStart(new Date()), S.data.settings);
-  app.innerHTML = `${DEMO ? '<div class="demo">Demo-Modus – Daten nur in diesem Browser. Für den echten Betrieb config.js ausfüllen.</div>' : ''}
+  app.innerHTML = `${DEMO ? '<div class="demo">Demo-Modus – Daten nur in diesem Browser.</div>' : ''}
   <header><h1>Stundo</h1><span class="badge ${ph.type === 'frei' ? 'frei' : ''}">${esc(semName(ph))}</span></header>
   <main id="main"></main>
-  <nav>${['heute', 'kalender', 'todos', 'geld', 'mehr'].map(v => `<button data-v="${v}" class="${view === v ? 'on' : ''}">${ICON[v]}${{ heute: 'Heute', kalender: 'Kalender', todos: 'To-dos', geld: 'Gehalt', mehr: 'Mehr' }[v]}</button>`).join('')}</nav>`;
+  <nav>${['heute', 'kalender', 'orga', 'geld', 'mehr'].map(v => `<button data-v="${v}" class="${view === v ? 'on' : ''}">${ICON[v]}${{ heute: 'Heute', kalender: 'Kalender', orga: 'Organisation', geld: 'Gehalt', mehr: 'Mehr' }[v]}</button>`).join('')}</nav>`;
   app.querySelectorAll('nav button').forEach(b => b.onclick = () => { view = b.dataset.v; render(); window.scrollTo(0, 0); });
   renderMainOnly();
 }
 function renderMainOnly() {
   const m = $('#main'); if (!m) return;
   clearInterval(tick);
-  ({ heute: vHeute, kalender: vKalender, todos: vTodos, geld: vGeld, mehr: vMehr })[view](m);
+  ({ heute: vHeute, kalender: vKalender, orga: vOrga, geld: vGeld, mehr: vMehr })[view](m);
 }
 
 /* ---------- Login ---------- */
 function renderLogin(app) {
   if (!S.fb) { app.innerHTML = '<div class="login"><h1>Stundo</h1><p class="mute">Lädt …</p></div>'; return; }
-  app.innerHTML = `<div class="login"><h1>Stundo</h1><p class="mute">Deine Jobs, Zeiten und Grenzen im Blick.</p>
+  app.innerHTML = `<div class="login"><h1>Stundo</h1><p class="mute">Deine Jobs, Zeiten und Termine im Blick.</p>
   <label>E-Mail</label><input id="em" type="email" autocomplete="email">
   <label>Passwort</label><input id="pw" type="password" autocomplete="current-password">
   <div class="row" style="margin-top:14px"><button class="btn" id="li">Anmelden</button><button class="btn sec" id="reg">Konto erstellen</button></div>
@@ -249,6 +563,84 @@ function renderLogin(app) {
   $('#li').onclick = () => auth.signInWithEmailAndPassword(A, $('#em').value.trim(), $('#pw').value).catch(err);
   $('#reg').onclick = () => auth.createUserWithEmailAndPassword(A, $('#em').value.trim(), $('#pw').value).catch(err);
   $('#fg').onclick = e => { e.preventDefault(); auth.sendPasswordResetEmail(A, $('#em').value.trim()).then(() => toast('E-Mail zum Zurücksetzen gesendet.')).catch(err); };
+}
+
+/* ---------- Timer: Start / Auto-Stopp ---------- */
+let autoStopping = false;
+async function autoStopCheck() {
+  const t = S.data.timer;
+  if (!t || !t.stopAt || autoStopping || !S.ready) return;
+  if (new Date(t.stopAt) > new Date()) return;
+  autoStopping = true;
+  try {
+    const e = { id: entryId(t), jobId: t.jobId, start: t.start, end: t.stopAt, pause: 0, projekt: t.projekt || '', projectId: t.projectId || '', beschreibung: t.beschreibung || '', eventKey: t.eventKey || '', createdAt: new Date().toISOString(), source: 'termin-auto' };
+    if (new Date(e.end) > new Date(e.start)) await Store.put('entries', e);
+    await Store.user({ timer: null });
+    toast('Termin beendet – Zeit gespeichert (' + L.fmtH(L.roundedMin(e, S.data.settings.rounding)) + ')', 5000);
+  } finally { autoStopping = false; }
+}
+async function startFromOcc(o) {
+  if (S.data.timer) { if (!confirm('Es läuft schon ein Timer. Trotzdem ersetzen?')) return; }
+  const p = o.ev.projectId ? proj(o.ev.projectId) : null;
+  await Store.user({ timer: { jobId: o.ev.cal, start: new Date().toISOString(), projectId: o.ev.projectId || '', projekt: p ? p.name : '', beschreibung: o.ev.title || '', eventKey: o.key, stopAt: o.end.toISOString() } });
+  toast('Zeit läuft – stoppt um ' + timeOf(o.end.toISOString()));
+}
+async function shiftStop(min) {
+  const t = S.data.timer; if (!t || !t.stopAt) return;
+  let n = new Date(new Date(t.stopAt).getTime() + min * 6e4);
+  if (n < new Date()) n = new Date(Date.now() + 5 * 6e4);
+  await Store.user({ timer: Object.assign({}, t, { stopAt: n.toISOString() }) });
+}
+async function startTimer(jobId) {
+  const s = S.data.settings, j = job(jobId), now = new Date();
+  if (j.type === 'selbst') { const fr = L.freiraum(S.data, now); if (fr.week <= 0 && !confirm('Dein Potenzial für diese Woche ist aufgebraucht. Trotzdem starten?')) return; }
+  const st = L.weekStatus(S.data, now);
+  if (st.phase.type === 'vorlesung' && st.min >= s.limit * 60 && !confirm('Du hast diese Woche schon 20 h. Trotzdem starten?')) return;
+  await Store.user({ timer: { jobId, start: now.toISOString() } });
+}
+function stopTimer() {
+  const t = S.data.timer; if (!t) return;
+  entryModal(null, { jobId: t.jobId, start: t.start, end: new Date().toISOString(), pause: 0, projekt: t.projekt || '', projectId: t.projectId || '', beschreibung: t.beschreibung || '', eventKey: t.eventKey || '', id: entryId(t) }, true);
+}
+
+/* ---------- Pending Aktionen (aus Push) ---------- */
+function runPending() {
+  if (!pending || !S.ready || !S.user) return;
+  const p = pending; pending = null;
+  if (p.a === 'start') {
+    const o = findOcc(p.ev);
+    if (!o) { toast('Termin nicht gefunden.'); return; }
+    if (S.data.timer && S.data.timer.eventKey === o.key) { view = 'heute'; render(); return; }
+    startModal(o);
+  } else if (p.a === 'stop') { view = 'heute'; render(); if (S.data.timer) stopModal(); }
+  else if (p.a === 'selbst') { view = 'heute'; render(); const se = S.data.settings.jobs.find(j => j.type === 'selbst'); entryModal(null, { jobId: se ? se.id : S.data.settings.jobs[0].id }); }
+  else if (p.a === 'report') { view = 'mehr'; reportMonth = p.m || L.dateKey(new Date()).slice(0, 7); render(); setTimeout(() => { const el = $('#export'); if (el) el.scrollIntoView(); }, 100); }
+}
+function startModal(o) {
+  const c = cal(o.ev.cal), p = o.ev.projectId ? proj(o.ev.projectId) : null;
+  modal(`<h3>${esc(o.ev.title || 'Termin')}</h3>
+  <div class="row"><span class="dot" style="background:${c.color}"></span><b>${esc(c.name)}</b>${p ? ' · ' + esc(p.name) : ''}</div>
+  <div class="mute" style="margin:6px 0 14px">${dShort(o.start)} · ${timeOf(o.start.toISOString())}–${timeOf(o.end.toISOString())}${o.ev.ort ? ' · ' + esc(o.ev.ort) : ''}</div>
+  <button class="btn block bigstart" id="go">▶ Zeit starten</button>
+  <div class="mute" style="margin-top:8px">Stoppt automatisch um ${timeOf(o.end.toISOString())} – 30 Min vorher kommt eine Nachricht.</div>
+  <button class="btn sec block" id="no" style="margin-top:10px">Nicht jetzt</button>`, (w, close) => {
+    $('#go').onclick = async () => { await startFromOcc(o); view = 'heute'; close(); };
+    $('#no').onclick = close;
+  });
+}
+function stopModal() {
+  const t = S.data.timer; if (!t) return;
+  modal(`<h3>Timer läuft</h3><div class="row"><span class="dot" style="background:${job(t.jobId).color}"></span><b>${esc(job(t.jobId).name)}</b>${t.beschreibung ? ' · ' + esc(t.beschreibung) : ''}</div>
+  <div class="mute" style="margin:6px 0">seit ${timeOf(t.start)} Uhr</div>
+  ${t.stopAt ? `<div class="stopbox"><div class="mute">Stoppt automatisch um</div><div class="timer" id="sa">${timeOf(t.stopAt)}</div>
+  <div class="grid2" style="margin-top:8px"><button class="btn sec" id="sm15">− 15 min</button><button class="btn sec" id="sp15">+ 15 min</button></div></div>` : ''}
+  <button class="btn red block" id="now" style="margin-top:12px">■ Jetzt stoppen</button>
+  <button class="btn sec block" id="cl" style="margin-top:8px">Schließen</button>`, (w, close) => {
+    const upd = () => { const el = $('#sa'); if (el && S.data.timer && S.data.timer.stopAt) el.textContent = timeOf(S.data.timer.stopAt); };
+    if (t.stopAt) { $('#sm15').onclick = async () => { await shiftStop(-15); upd(); }; $('#sp15').onclick = async () => { await shiftStop(15); upd(); }; }
+    $('#now').onclick = () => { close(); stopTimer(); };
+    $('#cl').onclick = close;
+  });
 }
 
 /* ---------- Heute ---------- */
@@ -264,13 +656,12 @@ function vHeute(m) {
   const d = S.data, s = d.settings, now = new Date(), mon = L.weekStart(now);
   const st = L.weekStatus(d, now), wm = L.weekMinutes(d.entries, mon, s), fr = L.freiraum(d, now);
   const over = L.weeksOver(d.entries, now, s);
-  const todayKey = L.dateKey(now), tomorrow = L.addDays(now, 1);
+  const todayKey = L.dateKey(now);
   const warns = [...L.dayChecks(d, todayKey), ...L.dayChecks(d, L.dateKey(L.addDays(now, -1)))];
   const semRem = L.semesterReminder(s, now); if (semRem) warns.push(semRem);
   if (over.count >= 20) warns.push(`26-Wochen-Konto: schon ${over.count} von 26 Wochen über 20 h verbraucht!`);
-  const fbT = fr.week > 0 ? L.freeBlocks(d, todayKey, now) : [], fbM = fr.week > 0 ? L.freeBlocks(d, L.dateKey(tomorrow), now) : [];
-  const chips = (arr, lbl) => arr.length ? `<div><span class="mute">${lbl}:</span> ${arr.map(b => `<span class="chip">${L.fmtHM(b.a)}–${L.fmtHM(b.b)}</span>`).join('')}</div>` : '';
   const today = sortedEntries().filter(e => L.dateKey(e.start) === todayKey).reverse();
+  const occ = occBetween(todayKey, todayKey).filter(o => o.end > now);
   const t = d.timer;
   m.innerHTML = `
   <div class="card"><div class="ampel">${ringSVG(st.min, st.limit, st.color)}
@@ -280,31 +671,41 @@ function vHeute(m) {
     ${st.msg ? `<div class="msg ${st.color}">${esc(st.msg)}</div>` : ''}
     <div class="mute" style="margin-top:8px">26-Wochen-Konto: <b>${over.count} von 26</b> Wochen über 20 h (letzte 12 Monate)</div></div>
 
-  <div class="card free"><h2>Freiraum Selbstständigkeit</h2>
+  <div class="card free"><h2>Potenzial ${esc(L.potName(s))}</h2>
     <div class="grid2"><div><div class="big">${L.fmtH(fr.today)}</div><div class="mute">heute noch</div></div>
     <div><div class="big">${L.fmtH(fr.week)}</div><div class="mute">diese Woche noch</div></div></div>
-    <div class="mute" style="margin:6px 0">${fr.limit / 60} h Limit − ${L.fmtH(fr.done)} erfasst − ${L.fmtH(fr.planned)} feste Zeiten geplant</div>
-    ${fr.week > 0 ? chips(fbT, 'Frei heute') + chips(fbM, 'Frei morgen') : '<div class="msg red">Diese Woche keine Zeit mehr für die Selbstständigkeit.</div>'}
-    ${fr.week > 0 && !d.slots.length ? '<div class="mute">Tipp: Stundenplan & feste Zeiten unter „Mehr“ eintragen, dann werden freie Blöcke genauer.</div>' : ''}
+    <div class="mute" style="margin-top:6px">${fr.limit / 60} h Limit − ${L.fmtH(fr.done)} erfasst − ${L.fmtH(fr.planned)} Termine geplant</div>
+    ${fr.week <= 0 ? '<div class="msg red">Diese Woche kein Potenzial mehr.</div>' : ''}
   </div>
 
   <div class="card"><h2>Zeiterfassung</h2>
-    ${t ? `<div class="row between"><div><div class="row"><span class="dot" style="background:${job(t.jobId).color}"></span><b>${esc(job(t.jobId).name)}</b></div><div class="mute">seit ${timeOf(t.start)} Uhr</div></div>
+    ${t ? `<div class="row between"><div><div class="row"><span class="dot" style="background:${job(t.jobId).color}"></span><b>${esc(job(t.jobId).name)}</b></div><div class="mute">${t.beschreibung ? esc(t.beschreibung) + ' · ' : ''}seit ${timeOf(t.start)} Uhr</div></div>
       <div class="timer" id="tm">00:00</div></div>
-      <div class="mute" id="tmr" style="margin:4px 0 10px"></div>
-      <button class="btn red block" id="stop">■ Stopp</button>`
+      <div class="mute" id="tmr" style="margin:4px 0 6px"></div>
+      ${t.stopAt ? `<div class="stopbox row between"><span>Stoppt um <b>${timeOf(t.stopAt)}</b></span><span class="row"><button class="btn sec sm" id="m15">−15</button><button class="btn sec sm" id="p15">+15</button></span></div>` : ''}
+      <button class="btn red block" id="stop" style="margin-top:10px">■ Jetzt stoppen</button>`
     : `<div class="row wrap">${s.jobs.map(j => `<button class="jobbtn" data-start="${j.id}" style="border-color:${j.color}"><span style="color:${j.color}">▶</span> ${esc(j.name)}</button>`).join('')}</div>`}
     <button class="btn sec block" id="add" style="margin-top:10px">+ Eintrag nachtragen</button></div>
 
+  ${occ.length ? `<div class="card"><h2>Termine heute</h2>${occ.map(o => { const c = cal(o.ev.cal); const run = t && t.eventKey === o.key; return `<div class="evrow" data-occ="${o.key}"><span class="evbar" style="background:${c.color}"></span><div class="grow"><b>${esc(o.ev.title || 'Termin')}</b><div class="mute">${timeOf(o.start.toISOString())}–${timeOf(o.end.toISOString())} · ${esc(c.name)}${o.ev.ort ? ' · ' + esc(o.ev.ort) : ''}</div></div>${c.job ? (run ? '<span class="badge">läuft</span>' : `<button class="btn sm" data-ostart="${o.key}">▶ Start</button>`) : ''}</div>`; }).join('')}</div>` : ''}
+
   ${warns.length ? `<div class="card warn"><h2>⚠️ Hinweise</h2><ul style="margin:0;padding-left:18px">${warns.map(w => `<li>${esc(w)}</li>`).join('')}</ul></div>` : ''}
 
-  <div class="card"><h2>Heute</h2>${today.length ? `<div class="list">${today.map(entryRow).join('')}</div>` : '<div class="mute">Noch nichts erfasst.</div>'}</div>`;
+  <div class="card"><h2>Heute erfasst</h2>${today.length ? `<div class="list">${today.map(entryRow).join('')}</div>` : '<div class="mute">Noch nichts erfasst.</div>'}</div>`;
   bindEntryRows(m);
   m.querySelectorAll('[data-start]').forEach(b => b.onclick = () => startTimer(b.dataset.start));
+  m.querySelectorAll('[data-ostart]').forEach(b => b.onclick = e => { e.stopPropagation(); const o = findOcc(b.dataset.ostart); if (o) startFromOcc(o); });
+  m.querySelectorAll('[data-occ]').forEach(x => x.onclick = () => { const o = findOcc(x.dataset.occ); if (o) eventModal(o.ev, o.date); });
   $('#add').onclick = () => entryModal(null, { jobId: s.jobs[0].id });
   if (t) {
     $('#stop').onclick = stopTimer;
-    const up = () => { const el = $('#tm'); if (!el) return; const min = (Date.now() - new Date(t.start)) / 60000; el.textContent = L.fmtHM(min); const r = L.roundedMin({ start: t.start, end: new Date().toISOString(), pause: 0 }, s.rounding); $('#tmr').textContent = 'wird gerundet auf ' + L.fmtH(r); };
+    if (t.stopAt) { $('#m15').onclick = () => shiftStop(-15); $('#p15').onclick = () => shiftStop(15); }
+    const up = () => {
+      const el = $('#tm'); if (!el) return;
+      if (S.data.timer && S.data.timer.stopAt && new Date(S.data.timer.stopAt) <= new Date()) { autoStopCheck(); return; }
+      const min = (Date.now() - new Date(t.start)) / 60000; el.textContent = L.fmtHM(min);
+      const r = L.roundedMin({ start: t.start, end: new Date().toISOString(), pause: 0 }, s.rounding); $('#tmr').textContent = 'wird gerundet auf ' + L.fmtH(r);
+    };
     up(); tick = setInterval(up, 15000);
   }
 }
@@ -317,30 +718,21 @@ function entryRow(e) {
 }
 function bindEntryRows(m) { m.querySelectorAll('[data-e]').forEach(x => x.onclick = () => entryModal(S.data.entries.find(e => e.id === x.dataset.e))); }
 
-async function startTimer(jobId) {
-  const s = S.data.settings, j = job(jobId), now = new Date();
-  if (j.type === 'selbst') { const fr = L.freiraum(S.data, now); if (fr.week <= 0 && !confirm('Dein Freiraum für diese Woche ist aufgebraucht. Trotzdem starten?')) return; }
-  const st = L.weekStatus(S.data, now);
-  if (st.phase.type === 'vorlesung' && st.min >= s.limit * 60 && !confirm('Du hast diese Woche schon 20 h. Trotzdem starten?')) return;
-  await Store.user({ timer: { jobId, start: now.toISOString() } });
-}
-async function stopTimer() {
-  const t = S.data.timer; if (!t) return;
-  const e = { jobId: t.jobId, start: t.start, end: new Date().toISOString(), pause: 0 };
-  entryModal(null, e, true);
-}
-
-/* ---------- Eintrag-Dialog ---------- */
+/* ---------- Dialoge ---------- */
 function modal(html, onMount) {
   const w = document.createElement('div'); w.className = 'modal'; w.innerHTML = `<div class="sheet">${html}</div>`;
   document.body.appendChild(w); w.onclick = e => { if (e.target === w) close(); };
   function close() { w.remove(); render(); }
   onMount(w, close); return close;
 }
+function projOptions(jobId, sel) {
+  const ps = S.data.projects.filter(p => !jobId || p.jobId === jobId);
+  return `<option value="">– kein Projekt –</option>` + ps.map(p => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${esc(p.name)}${jobId ? '' : ' (' + esc(job(p.jobId).name) + ')'}</option>`).join('');
+}
 function entryModal(e, preset, fromTimer) {
   const s = S.data.settings, isNew = !e;
   const v = e ? clone(e) : Object.assign({ start: new Date().toISOString(), end: new Date().toISOString(), pause: 0 }, preset || {});
-  if (isNew && !preset?.end) { const st = new Date(); st.setMinutes(0, 0, 0); st.setHours(st.getHours() - 1); v.start = st.toISOString(); v.end = new Date(st.getTime() + 36e5).toISOString(); }
+  if (isNew && !(preset && preset.end)) { const st = new Date(); st.setMinutes(0, 0, 0); st.setHours(st.getHours() - 1); v.start = st.toISOString(); v.end = new Date(st.getTime() + 36e5).toISOString(); }
   const ds = L.dateKey(v.start);
   modal(`<h3>${isNew ? (fromTimer ? 'Zeit speichern' : 'Eintrag nachtragen') : 'Eintrag bearbeiten'}</h3>
   <label>Job</label><select id="ej">${s.jobs.map(j => `<option value="${j.id}" ${j.id === v.jobId ? 'selected' : ''}>${esc(j.name)}</option>`).join('')}</select>
@@ -348,30 +740,33 @@ function entryModal(e, preset, fromTimer) {
   <div><label>Von</label><input type="time" id="ef" value="${timeOf(v.start)}"></div>
   <div><label>Bis</label><input type="time" id="et" value="${timeOf(v.end)}"></div></div>
   <label>Pause (Minuten)</label><input type="number" id="ep" min="0" step="5" value="${+v.pause || 0}">
-  <div id="selbst"><label>Projekt / Auftraggeber</label><input id="epr" value="${esc(v.projekt || '')}" placeholder="z. B. Umbau Vierfamilienhaus">
-  <label>Was hast du gemacht?</label><textarea id="eb" rows="2" placeholder="kurze Beschreibung (dein Nachweis)">${esc(v.beschreibung || '')}</textarea></div>
+  <label>Projekt</label><select id="epj"></select>
+  <label>Was hast du gemacht?</label><textarea id="eb" rows="2" placeholder="kurze Beschreibung (dein Nachweis)">${esc(v.beschreibung || '')}</textarea>
   <div class="msg green" id="edur"></div><div id="ewarn"></div>
   ${e && e.history && e.history.length ? `<div class="hist"><b>Änderungsprotokoll</b><br>${e.history.map(h => `${new Date(h.at).toLocaleString('de-DE')}: vorher ${esc(job(h.jobId).name)}, ${L.fmtDate(L.dateKey(h.start))} ${timeOf(h.start)}–${timeOf(h.end)}${+h.pause ? ', Pause ' + h.pause : ''}`).join('<br>')}</div>` : ''}
   ${e ? `<div class="hist">Erstellt: ${e.createdAt ? new Date(e.createdAt).toLocaleString('de-DE') : '–'}</div>` : ''}
-  <div class="row" style="margin-top:14px">${e ? '<button class="btn sec red" id="edel" style="background:#fee2e2;color:#991b1b">Löschen</button>' : ''}${fromTimer ? '<button class="btn sec" id="ecan">Verwerfen</button>' : '<button class="btn sec" id="ecan">Abbrechen</button>'}<button class="btn grow" id="esave">Speichern</button></div>`,
+  <div class="row" style="margin-top:14px">${e ? '<button class="btn sec" id="edel" style="background:#fee2e2;color:#991b1b">Löschen</button>' : ''}<button class="btn sec" id="ecan">${fromTimer ? 'Verwerfen' : 'Abbrechen'}</button><button class="btn grow" id="esave">Speichern</button></div>`,
   (w, close) => {
+    const fillProj = () => { $('#epj').innerHTML = projOptions($('#ej').value, v.projectId); };
+    fillProj();
     const read = () => {
       const d = $('#ed').value, f = $('#ef').value, t = $('#et').value;
       const st = new Date(d + 'T' + f); let en = new Date(d + 'T' + t);
       if (en <= st) en = new Date(en.getTime() + 864e5);
-      return { jobId: $('#ej').value, start: st.toISOString(), end: en.toISOString(), pause: Math.max(0, +$('#ep').value || 0), projekt: $('#epr').value.trim(), beschreibung: $('#eb').value.trim() };
+      const pid = $('#epj').value, p = pid ? proj(pid) : null;
+      return { jobId: $('#ej').value, start: st.toISOString(), end: en.toISOString(), pause: Math.max(0, +$('#ep').value || 0), projectId: pid, projekt: p ? p.name : '', beschreibung: $('#eb').value.trim() };
     };
     const upd = () => {
-      const r = read(); $('#selbst').style.display = job(r.jobId).type === 'selbst' ? '' : 'none';
-      const raw = L.rawMin(r), rd = L.roundedMin(r, s.rounding);
-      $('#edur').textContent = `Ist ${L.fmtHM(raw)} h → gerundet ${L.fmtH(rd)}` + (new Date(r.end).getDate() !== new Date(r.start).getDate() ? ' (bis nächster Tag)' : '');
+      const r = read(), raw = L.rawMin(r), rd = L.roundedMin(r, s.rounding);
+      $('#edur').textContent = `Ist ${L.fmtHM(raw)} h → gerundet ${L.fmtH(rd)}` + (L.dateKey(r.end) !== L.dateKey(r.start) ? ' (bis nächster Tag)' : '');
       const others = S.data.entries.filter(x => !e || x.id !== e.id);
       const sim = Object.assign({}, S.data, { entries: [...others, r] });
       const w2 = L.dayChecks(sim, L.dateKey(r.start)); const ws = L.weekStatus(sim, new Date(r.start));
       if (ws.msg && ws.color !== 'green') w2.unshift(ws.msg);
       $('#ewarn').innerHTML = w2.length ? `<div class="msg yellow">${w2.map(esc).join('<br>')}</div>` : '';
     };
-    w.querySelectorAll('input,select,textarea').forEach(i => i.oninput = upd); upd();
+    $('#ej').onchange = () => { v.projectId = ''; fillProj(); upd(); };
+    w.querySelectorAll('input,textarea').forEach(i => i.oninput = upd); $('#epj').onchange = upd; upd();
     $('#ecan').onclick = async () => { if (fromTimer) { if (!confirm('Zeit wirklich verwerfen?')) return; await Store.user({ timer: null }); } close(); };
     if (e) $('#edel').onclick = async () => { if (!confirm('Eintrag löschen?')) return; await Store.del('entries', e.id); close(); toast('Gelöscht'); };
     $('#esave').onclick = async () => {
@@ -384,7 +779,8 @@ function entryModal(e, preset, fromTimer) {
         obj = Object.assign({}, e, r);
         if (changed) obj.history = [...(e.history || []), { at: new Date().toISOString(), jobId: e.jobId, start: e.start, end: e.end, pause: +e.pause || 0 }];
         obj.updatedAt = new Date().toISOString();
-      } else obj = Object.assign(r, { createdAt: new Date().toISOString(), source: fromTimer ? 'timer' : 'manuell' });
+      } else obj = Object.assign(r, { id: v.id || undefined, eventKey: v.eventKey || '', createdAt: new Date().toISOString(), source: fromTimer ? 'timer' : 'manuell' });
+      if (!obj.id) delete obj.id;
       await Store.put('entries', obj);
       if (fromTimer) await Store.user({ timer: null });
       close();
@@ -404,71 +800,122 @@ function afterSave(before, r) {
   const w = L.dayChecks(S.data, L.dateKey(r.start)); if (w.length) toast(w[0], 5000); else toast('Gespeichert');
 }
 
+/* ---------- Termin-Dialog ---------- */
+function eventModal(ev, occDate, preset) {
+  const isNew = !ev;
+  const v = ev ? clone(ev) : Object.assign({ title: '', cal: S.data.settings.jobs[0].id, projectId: '', date: L.dateKey(new Date()), from: '09:00', to: '10:00', ort: '', repeat: 'none', until: '', remind: true, notiz: '' }, preset || {});
+  modal(`<h3>${isNew ? 'Neuer Termin' : 'Termin bearbeiten'}</h3>
+  <label>Titel</label><input id="vt" value="${esc(v.title)}" placeholder="z. B. Baubesprechung">
+  <label>Projekt (setzt den Kalender automatisch)</label><select id="vp">${projOptions('', v.projectId)}</select>
+  <label>Kalender</label><select id="vc">${allCals().map(c => `<option value="${c.id}" ${c.id === v.cal ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+  <div class="grid3"><div><label>Datum</label><input type="date" id="vd" value="${v.date}"></div><div><label>Von</label><input type="time" id="vf" value="${v.from}"></div><div><label>Bis</label><input type="time" id="vto" value="${v.to}"></div></div>
+  <label>Ort (optional)</label><input id="vo" value="${esc(v.ort || '')}" placeholder="z. B. Seestraße 5, Konstanz">
+  ${v.ort ? `<a class="mute" href="https://maps.apple.com/?q=${encodeURIComponent(v.ort)}" target="_blank" rel="noopener">📍 In Karten öffnen</a>` : ''}
+  <div class="grid2"><div><label>Wiederholung</label><select id="vr">${Object.entries(REP).map(([k, n]) => `<option value="${k}" ${k === (v.repeat || 'none') ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+  <div id="vuw"><label>bis (optional)</label><input type="date" id="vu" value="${v.until || ''}"></div></div>
+  <label class="row" style="margin-top:12px;color:var(--ink);font-size:14px"><input type="checkbox" id="vrem" ${v.remind !== false ? 'checked' : ''} style="width:20px"> Erinnerung 30 Min vorher</label>
+  <div class="mute" id="vhint"></div>
+  <label>Notiz</label><textarea id="vn" rows="2">${esc(v.notiz || '')}</textarea>
+  <div class="row" style="margin-top:14px">${ev ? '<button class="btn sec" id="vdel" style="background:#fee2e2;color:#991b1b">Löschen</button>' : ''}<button class="btn sec" id="vcan">Abbrechen</button><button class="btn grow" id="vsave">Speichern</button></div>`,
+  (w, close) => {
+    const upd = () => {
+      const p = proj($('#vp').value);
+      if (p) { $('#vc').value = p.jobId; $('#vc').disabled = true; } else $('#vc').disabled = false;
+      $('#vuw').style.visibility = $('#vr').value === 'none' ? 'hidden' : 'visible';
+      $('#vhint').textContent = cal($('#vc').value).job ? 'Job-Termin: 30 Min vorher „Zeit starten?“, 30 Min vor Ende „Stoppt bald“ – danach automatisch in der Zeiterfassung.' : 'Uni/Privat: nur Erinnerung, keine Zeiterfassung.';
+    };
+    w.querySelectorAll('select').forEach(x => x.onchange = upd); upd();
+    $('#vcan').onclick = close;
+    if (ev) $('#vdel').onclick = async () => {
+      if ((ev.repeat || 'none') !== 'none' && occDate) {
+        const only = confirm('Nur diesen einen Termin (' + dLong(occDate) + ') löschen?\n\nOK = nur diesen · Abbrechen = weiter fragen');
+        if (only) { await Store.put('events', Object.assign({}, ev, { skip: [...(ev.skip || []), occDate] })); close(); return; }
+        if (!confirm('Ganze Serie löschen?')) return;
+      } else if (!confirm('Termin löschen?')) return;
+      await Store.del('events', ev.id); close();
+    };
+    $('#vsave').onclick = async () => {
+      const o = Object.assign({}, ev || {}, { title: $('#vt').value.trim() || 'Termin', projectId: $('#vp').value, cal: $('#vc').value, date: $('#vd').value, from: $('#vf').value, to: $('#vto').value, ort: $('#vo').value.trim(), repeat: $('#vr').value, until: $('#vr').value === 'none' ? '' : $('#vu').value, remind: $('#vrem').checked, notiz: $('#vn').value.trim() });
+      if (!o.date || !o.from || !o.to) { toast('Datum und Uhrzeit prüfen.'); return; }
+      if (!o.skip) o.skip = [];
+      await Store.put('events', o); close(); toast('Termin gespeichert');
+    };
+  });
+}
+
 /* ---------- Kalender ---------- */
+function calChips() {
+  const cs = [{ id: 'all', name: 'Gesamt', color: '#0f766e' }, ...allCals()];
+  return `<div class="calchips">${cs.map(c => `<button data-cf="${c.id}" class="${calFilter === c.id ? 'on' : ''}" style="--c:${c.color}">${esc(c.name)}</button>`).join('')}</div>`;
+}
+const passCal = id => calFilter === 'all' || calFilter === id;
 function vKalender(m) {
-  m.innerHTML = `<div class="row between" style="margin:8px 0"><div class="seg" style="width:180px"><button data-cm="woche" class="${calMode === 'woche' ? 'on' : ''}">Woche</button><button data-cm="monat" class="${calMode === 'monat' ? 'on' : ''}">Monat</button></div>
-  <div class="row"><button class="btn sec sm" id="cp">‹</button><button class="btn sec sm" id="ct">Heute</button><button class="btn sec sm" id="cn">›</button></div></div><div id="cal"></div>
-  <div class="legend">${S.data.settings.jobs.map(j => `<span class="row"><span class="dot" style="background:${j.color}"></span>${esc(j.name)}</span>`).join('')}<span class="row"><span class="dot" style="background:#bbf7d0"></span>frei</span><span class="row"><span class="dot" style="background:#e5e7eb"></span>Vorlesung</span><span class="row"><span class="dot" style="background:#f0fdfa;border:1px solid #99f6e4"></span>20-h-Phase</span></div>`;
+  m.innerHTML = `${calChips()}<div class="row between" style="margin:4px 0 8px"><div class="seg" style="width:170px"><button data-cm="woche" class="${calMode === 'woche' ? 'on' : ''}">Woche</button><button data-cm="monat" class="${calMode === 'monat' ? 'on' : ''}">Monat</button></div>
+  <div class="row"><button class="btn sec sm" id="cp">‹</button><button class="btn sec sm" id="ct">Heute</button><button class="btn sec sm" id="cn">›</button></div></div>
+  <button class="btn block" id="cadd" style="margin-bottom:6px">+ Termin</button><div id="cal"></div>`;
+  m.querySelectorAll('[data-cf]').forEach(b => b.onclick = () => { calFilter = b.dataset.cf; renderMainOnly(); });
   m.querySelectorAll('[data-cm]').forEach(b => b.onclick = () => { calMode = b.dataset.cm; renderMainOnly(); });
-  const step = calMode === 'woche' ? 7 : 0;
-  $('#cp').onclick = () => { calRef = step ? L.addDays(calRef, -7) : new Date(calRef.getFullYear(), calRef.getMonth() - 1, 1); renderMainOnly(); };
-  $('#cn').onclick = () => { calRef = step ? L.addDays(calRef, 7) : new Date(calRef.getFullYear(), calRef.getMonth() + 1, 1); renderMainOnly(); };
+  const wk = calMode === 'woche';
+  $('#cp').onclick = () => { calRef = wk ? L.addDays(calRef, -7) : new Date(calRef.getFullYear(), calRef.getMonth() - 1, 1); renderMainOnly(); };
+  $('#cn').onclick = () => { calRef = wk ? L.addDays(calRef, 7) : new Date(calRef.getFullYear(), calRef.getMonth() + 1, 1); renderMainOnly(); };
   $('#ct').onclick = () => { calRef = new Date(); renderMainOnly(); };
-  calMode === 'woche' ? calWeek($('#cal')) : calMonth($('#cal'));
+  $('#cadd').onclick = () => eventModal(null, null, calFilter !== 'all' ? { cal: calFilter } : null);
+  wk ? calWeek($('#cal')) : calMonth($('#cal'));
 }
 function calWeek(c) {
   const d = S.data, s = d.settings, mon = L.weekStart(calRef), now = new Date();
-  const st = L.weekStatus(d, mon), fr = L.weekStart(now).getTime() === mon.getTime() ? L.freiraum(d, now) : null;
-  let from = Math.floor(L.hm(s.dayFrom) / 60), to = Math.ceil(L.hm(s.dayTo) / 60);
-  L.entriesInRange(d.entries, mon, L.addDays(mon, 7)).forEach(e => { const a = new Date(e.start), b = new Date(e.end); from = Math.min(from, a.getHours()); to = Math.max(to, L.dateKey(b) === L.dateKey(a) ? Math.ceil(b.getHours() + b.getMinutes() / 60) : 24); });
-  const H = 38, top = m => (m / 60 - from) * H;
+  const st = L.weekStatus(d, mon);
   const days = [...Array(7)].map((_, i) => L.addDays(mon, i));
-  const showFree = mon >= L.weekStart(now) && (!fr || fr.week > 0) && st.min < st.limit * 60;
+  const occ = occBetween(L.dateKey(mon), L.dateKey(days[6])).filter(o => passCal(o.ev.cal));
+  const ents = L.entriesInRange(d.entries, mon, L.addDays(mon, 7)).filter(e => passCal(e.jobId));
+  let from = Math.floor(L.hm(s.dayFrom) / 60), to = Math.ceil(L.hm(s.dayTo) / 60);
+  [...occ.map(o => [o.start, o.end]), ...ents.map(e => [new Date(e.start), new Date(e.end)])].forEach(([a, b]) => { from = Math.min(from, a.getHours()); to = Math.max(to, L.dateKey(b) === L.dateKey(a) ? Math.ceil(b.getHours() + b.getMinutes() / 60) : 24); });
+  const H = 38, top = mm => (mm / 60 - from) * H;
   let html = `<div class="card" style="padding:10px"><div class="row between"><b>KW ${L.isoWeek(mon)} · ${L.fmtDate(L.dateKey(mon))}–${L.fmtDate(L.dateKey(days[6]))}</b><span class="mute">${L.fmtH(st.min)} / ${st.limit} h</span></div>
   ${st.msg ? `<div class="msg ${st.color}">${esc(st.msg)}</div>` : ''}</div>
   <div class="card wk" style="padding:6px"><div class="wkin"><div class="wkh"></div>`;
   days.forEach(day => {
-    const key = L.dateKey(day), ph = L.phaseOfDay(key, s), todos = d.todos.filter(t => t.date === key && !t.done);
+    const key = L.dateKey(day), ph = L.phaseOfDay(key, s), todos = d.todos.filter(t => t.date === key && !t.done && passCal(t.cal || t.jobId));
     html += `<div class="wkh ${key === L.dateKey(now) ? 'today' : ''} ${ph.type === 'vorlesung' ? 'vl' : ''}">${WD[(day.getDay() + 6) % 7]}<b><span>${day.getDate()}</span></b>${todos.map(t => `<span class="tchip" title="${esc(t.text)}">☐ ${esc(t.text)}</span>`).join('')}</div>`;
   });
   html += `<div class="tlabel" style="height:${(to - from) * H}px">${[...Array(to - from + 1)].map((_, i) => `<span style="top:${i * H}px">${from + i}</span>`).join('')}</div>`;
   days.forEach(day => {
     const key = L.dateKey(day);
     html += `<div class="col" data-day="${key}" style="height:${(to - from) * H}px">${[...Array(to - from)].map((_, i) => `<div class="hr" style="top:${i * H}px"></div>`).join('')}`;
-    if (showFree) L.freeBlocks(d, key, now).forEach(b => { html += `<div class="ev fb" data-fb="${key}|${b.a}|${b.b}" style="top:${top(b.a)}px;height:${(b.b - b.a) / 60 * H - 2}px">frei ${L.fmtHM(b.a)}–${L.fmtHM(b.b)}</div>`; });
-    L.busy(d, key).forEach(b => {
-      const y = top(b.a), h = Math.max(14, (b.b - b.a) / 60 * H - 2);
-      if (b.kind === 'entry') { const j = job(b.entry.jobId); html += `<div class="ev" data-e="${b.entry.id}" style="top:${y}px;height:${h}px;background:${j.color}">${esc(j.name)}<br>${L.fmtHM(b.a)}–${L.fmtHM(b.b)}</div>`; }
-      else if (b.kind === 'uni') html += `<div class="ev slot" style="top:${y}px;height:${h}px">${esc(b.slot.title || 'Vorlesung')}</div>`;
-      else { const j = job(b.slot.jobId); html += `<div class="ev fixed" style="top:${y}px;height:${h}px;background:${j.color}">${esc(j.name)} (geplant)</div>`; }
+    occ.filter(o => o.date === key).forEach(o => {
+      const a = o.start.getHours() * 60 + o.start.getMinutes(), b = L.dateKey(o.end) === key ? o.end.getHours() * 60 + o.end.getMinutes() : 1440;
+      const ci = cal(o.ev.cal);
+      html += `<div class="ev plan" data-occ="${o.key}" style="--c:${ci.color};top:${top(a)}px;height:${Math.max(14, (b - a) / 60 * H - 2)}px">${esc(o.ev.title || 'Termin')}<br>${L.fmtHM(a)}</div>`;
+    });
+    ents.filter(e => L.dateKey(e.start) === key).forEach(e => {
+      const st2 = new Date(e.start), en = new Date(e.end), a = st2.getHours() * 60 + st2.getMinutes(), b = L.dateKey(en) === key ? en.getHours() * 60 + en.getMinutes() : 1440, j = job(e.jobId);
+      html += `<div class="ev" data-e="${e.id}" style="top:${top(a)}px;height:${Math.max(14, (b - a) / 60 * H - 2)}px;background:${j.color};left:30%">${esc(j.name)}<br>${L.fmtHM(a)}–${L.fmtHM(b)}</div>`;
     });
     html += '</div>';
   });
-  html += '</div></div><div class="mute">Tippe auf einen grünen Block, um dort eine Zeit einzutragen.</div>';
+  html += '</div></div><div class="legend"><span>Umrandet = Termin (geplant)</span><span>Gefüllt = erfasste Zeit</span><span>Tippe in eine freie Stelle für einen neuen Termin.</span></div>';
   c.innerHTML = html;
-  c.querySelectorAll('[data-e]').forEach(x => x.onclick = () => entryModal(d.entries.find(e => e.id === x.dataset.e)));
-  c.querySelectorAll('[data-fb]').forEach(x => x.onclick = () => {
-    const [key, a, b] = x.dataset.fb.split('|'); const base = L.parseKey(key);
-    const st = new Date(base.getTime() + a * 6e4), en = new Date(base.getTime() + Math.min(+b, +a + 120) * 6e4);
-    const se = s.jobs.find(j => j.type === 'selbst') || s.jobs[0];
-    entryModal(null, { jobId: se.id, start: st.toISOString(), end: en.toISOString(), pause: 0 });
+  c.querySelectorAll('[data-e]').forEach(x => x.onclick = ev => { ev.stopPropagation(); entryModal(d.entries.find(e => e.id === x.dataset.e)); });
+  c.querySelectorAll('[data-occ]').forEach(x => x.onclick = ev => { ev.stopPropagation(); const o = findOcc(x.dataset.occ); if (o) eventModal(o.ev, o.date); });
+  c.querySelectorAll('.col').forEach(col => col.onclick = ev => {
+    const r = col.getBoundingClientRect(), hh = Math.max(0, Math.floor(from + (ev.clientY - r.top) / H));
+    eventModal(null, null, Object.assign({ date: col.dataset.day, from: L.pad(hh) + ':00', to: L.pad(Math.min(23, hh + 1)) + ':00' }, calFilter !== 'all' ? { cal: calFilter } : {}));
   });
 }
 function calMonth(c) {
   const d = S.data, s = d.settings, y = calRef.getFullYear(), mo = calRef.getMonth(), first = new Date(y, mo, 1), start = L.weekStart(first), today = L.dateKey(new Date());
-  let html = `<div class="card" style="padding:10px"><div class="row between"><b>${MON[mo]} ${y}</b><span class="mute">${L.fmtH(L.entriesInRange(d.entries, first, new Date(y, mo + 1, 1)).reduce((a, e) => a + L.roundedMin(e, s.rounding), 0))}</span></div>
+  const occ = occBetween(L.dateKey(start), L.dateKey(L.addDays(start, 41))).filter(o => passCal(o.ev.cal));
+  let html = `<div class="card" style="padding:10px"><div class="row between"><b>${MON[mo]} ${y}</b><span class="mute">${L.fmtH(L.entriesInRange(d.entries, first, new Date(y, mo + 1, 1)).filter(e => passCal(e.jobId)).reduce((a, e) => a + L.roundedMin(e, s.rounding), 0))} erfasst</span></div>
   <div class="mo" style="margin-top:8px">${WD.map(w => `<div class="dh">${w}</div>`).join('')}`;
   for (let i = 0; i < 42; i++) {
     const day = L.addDays(start, i), key = L.dateKey(day);
     if (i >= 35 && day.getMonth() !== mo) break;
-    const es = d.entries.filter(e => L.dateKey(e.start) === key), min = es.reduce((a, e) => a + L.roundedMin(e, s.rounding), 0);
-    const jobs = [...new Set(es.map(e => e.jobId))], todos = d.todos.filter(t => t.date === key && !t.done).length;
+    const es = d.entries.filter(e => L.dateKey(e.start) === key && passCal(e.jobId)), min = es.reduce((a, e) => a + L.roundedMin(e, s.rounding), 0);
+    const oc = occ.filter(o => o.date === key), todos = d.todos.filter(t => t.date === key && !t.done && passCal(t.cal || t.jobId)).length;
     html += `<div class="d ${day.getMonth() !== mo ? 'out' : ''} ${L.phaseOfDay(key, s).type === 'vorlesung' ? 'vl' : ''} ${key === today ? 'today' : ''}" data-day="${key}"><div class="n">${day.getDate()}</div>
-    ${min ? `<div>${L.fmtH(min)}</div>` : ''}<div>${jobs.map(j => `<span class="dot" style="background:${job(j).color};width:7px;height:7px"></span>`).join(' ')}</div>${todos ? `<div style="color:#92400e">☐ ${todos}</div>` : ''}</div>`;
+    ${min ? `<div>${L.fmtH(min)}</div>` : ''}<div>${oc.slice(0, 4).map(o => `<span class="dot" style="background:${cal(o.ev.cal).color};width:7px;height:7px"></span>`).join(' ')}${oc.length > 4 ? '+' : ''}</div>${todos ? `<div style="color:#92400e">☐ ${todos}</div>` : ''}</div>`;
   }
-  html += '</div></div>';
-  // Wochensummen
-  html += '<div class="card"><h2>Wochen</h2><table>';
+  html += '</div></div><div class="card"><h2>Wochen</h2><table>';
   for (let w = L.weekStart(first); w < new Date(y, mo + 1, 1); w = L.addDays(w, 7)) {
     const st = L.weekStatus(d, w);
     html += `<tr><td>KW ${L.isoWeek(w)}</td><td class="mute">${st.phase.type === 'vorlesung' ? 'Vorlesung' : 'Ferien'}</td><td class="r"><b style="color:var(--${st.color === 'green' ? 'ink' : st.color})">${L.fmtH(st.min)}</b> / ${st.limit} h</td></tr>`;
@@ -477,30 +924,67 @@ function calMonth(c) {
   c.querySelectorAll('[data-day]').forEach(x => x.onclick = () => { calRef = L.parseKey(x.dataset.day); calMode = 'woche'; renderMainOnly(); });
 }
 
-/* ---------- To-dos ---------- */
-function vTodos(m) {
-  const d = S.data, s = d.settings;
-  m.innerHTML = `<div class="card"><h2>Neues To-do</h2>
-  <div class="grid2"><select id="tj">${s.jobs.map(j => `<option value="${j.id}">${esc(j.name)}</option>`).join('')}</select><input type="date" id="tdd" title="Datum (optional)"></div>
-  <div class="row" style="margin-top:8px"><input id="tt" placeholder="Was steht an?"><button class="btn" id="tadd">+</button></div>
-  <div class="mute" style="margin-top:4px">Mit Datum: erscheint im Kalender, Push am Vortag.</div></div>
-  ${s.jobs.map(j => {
-    const open = d.todos.filter(t => t.jobId === j.id && !t.done).sort((a, b) => (a.date || '9') < (b.date || '9') ? -1 : 1);
-    const done = d.todos.filter(t => t.jobId === j.id && t.done);
-    return `<div class="card"><h2 class="row"><span class="dot" style="background:${j.color}"></span>${esc(j.name)} <span class="mute">(${open.length})</span></h2>
-    <div class="list">${open.map(todoRow).join('') || '<div class="mute">Nichts offen.</div>'}</div>
-    ${done.length ? `<details style="margin-top:6px"><summary class="mute">${done.length} erledigt</summary><div class="list">${done.map(todoRow).join('')}</div></details>` : ''}</div>`;
-  }).join('')}`;
-  $('#tadd').onclick = async () => { const t = $('#tt').value.trim(); if (!t) return; await Store.put('todos', { jobId: $('#tj').value, text: t, date: $('#tdd').value || '', done: false, created: new Date().toISOString() }); toast('To-do angelegt'); };
-  $('#tt').onkeydown = e => { if (e.key === 'Enter') $('#tadd').click(); };
+/* ---------- Organisation ---------- */
+function vOrga(m) {
+  const d = S.data, now = new Date(), from = L.dateKey(now), to = L.dateKey(L.addDays(now, 13));
+  const occ = occBetween(from, to).filter(o => o.end > now);
+  const byDay = {}; occ.forEach(o => (byDay[o.date] = byDay[o.date] || []).push(o));
+  const cals = allCals();
+  m.innerHTML = `<div class="grid2" style="margin-top:8px"><button class="btn" id="oev">+ Termin</button><button class="btn sec" id="otd">+ Aufgabe</button></div>
+  <div class="card"><h2>Nächste 14 Tage</h2>${Object.keys(byDay).length ? Object.keys(byDay).sort().map(k => `<div class="dayhead">${k === from ? 'Heute' : dShort(L.parseKey(k))}</div>${byDay[k].map(o => { const c = cal(o.ev.cal), p = o.ev.projectId ? proj(o.ev.projectId) : null; return `<div class="evrow" data-occ="${o.key}"><span class="evbar" style="background:${c.color}"></span><div class="grow"><b>${esc(o.ev.title)}</b><div class="mute">${timeOf(o.start.toISOString())}–${timeOf(o.end.toISOString())} · ${esc(c.name)}${p ? ' · ' + esc(p.name) : ''}${o.ev.ort ? ' · 📍 ' + esc(o.ev.ort) : ''}${(o.ev.repeat || 'none') !== 'none' ? ' · ↻' : ''}</div></div></div>`; }).join('')}`).join('') : '<div class="mute">Keine Termine.</div>'}</div>
+  <div class="card"><h2>Aufgaben</h2>${cals.map(c => {
+    const open = d.todos.filter(t => (t.cal || t.jobId) === c.id && !t.done).sort((a, b) => (a.date || '9') < (b.date || '9') ? -1 : 1);
+    const done = d.todos.filter(t => (t.cal || t.jobId) === c.id && t.done);
+    if (!open.length && !done.length) return '';
+    return `<div class="dayhead row"><span class="dot" style="background:${c.color}"></span>${esc(c.name)}</div><div class="list">${open.map(todoRow).join('')}</div>${done.length ? `<details><summary class="mute">${done.length} erledigt</summary><div class="list">${done.map(todoRow).join('')}</div></details>` : ''}`;
+  }).join('') || '<div class="mute">Keine Aufgaben.</div>'}</div>
+  <div class="card"><h2>Projekte</h2><div class="mute">Jedes Projekt gehört zu einem Job – bei Terminen und Einträgen wird der Job dann automatisch gesetzt.</div>
+  <div class="list">${d.projects.map(p => `<div class="item" data-pj="${p.id}"><span class="dot" style="background:${job(p.jobId).color}"></span><div class="grow"><b>${esc(p.name)}</b> <span class="mute">${esc(job(p.jobId).name)}</span></div><span class="mute">✎</span></div>`).join('') || '<div class="mute" style="padding:6px 0">Noch keine Projekte.</div>'}</div>
+  <button class="btn sec block" id="opj">+ Projekt</button></div>`;
+  $('#oev').onclick = () => eventModal(null);
+  $('#otd').onclick = () => todoModal(null);
+  $('#opj').onclick = () => projModal(null);
+  m.querySelectorAll('[data-occ]').forEach(x => x.onclick = () => { const o = findOcc(x.dataset.occ); if (o) eventModal(o.ev, o.date); });
+  m.querySelectorAll('[data-pj]').forEach(x => x.onclick = () => projModal(d.projects.find(p => p.id === x.dataset.pj)));
   m.querySelectorAll('[data-tc]').forEach(x => x.onchange = () => { const t = d.todos.find(t => t.id === x.dataset.tc); Store.put('todos', Object.assign({}, t, { done: x.checked })); });
-  m.querySelectorAll('[data-td]').forEach(x => x.onclick = () => { if (confirm('To-do löschen?')) Store.del('todos', x.dataset.td); });
+  m.querySelectorAll('[data-tedit]').forEach(x => x.onclick = () => todoModal(d.todos.find(t => t.id === x.dataset.tedit)));
 }
 function todoRow(t) {
-  const late = t.date && !t.done && t.date < L.dateKey(new Date());
+  const late = t.date && !t.done && t.date < L.dateKey(new Date()), p = t.projectId ? proj(t.projectId) : null;
   return `<div class="item" style="cursor:default"><input type="checkbox" data-tc="${t.id}" ${t.done ? 'checked' : ''}>
-  <div class="grow ${t.done ? 'done' : ''}">${esc(t.text)}${t.date ? `<div class="mute" style="${late ? 'color:var(--red)' : ''}">📅 ${L.fmtDate(t.date)}${t.date.slice(0, 4)}</div>` : ''}</div>
-  <button class="btn sec sm" data-td="${t.id}">✕</button></div>`;
+  <div class="grow ${t.done ? 'done' : ''}" data-tedit="${t.id}" style="cursor:pointer">${esc(t.text)}${p ? ` <span class="mute">· ${esc(p.name)}</span>` : ''}${t.date ? `<div class="mute" style="${late ? 'color:var(--red)' : ''}">📅 ${dLong(t.date)}</div>` : ''}</div></div>`;
+}
+function todoModal(t) {
+  const v = t ? clone(t) : { text: '', cal: S.data.settings.jobs[0].id, projectId: '', date: '', done: false };
+  if (!v.cal) v.cal = v.jobId;
+  modal(`<h3>${t ? 'Aufgabe bearbeiten' : 'Neue Aufgabe'}</h3>
+  <label>Was steht an?</label><input id="tt" value="${esc(v.text)}">
+  <label>Projekt</label><select id="tp">${projOptions('', v.projectId)}</select>
+  <label>Kalender</label><select id="tc">${allCals().map(c => `<option value="${c.id}" ${c.id === v.cal ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+  <label>Datum (optional – erscheint im Kalender, Push am Vortag)</label><input type="date" id="td" value="${v.date || ''}">
+  <div class="row" style="margin-top:14px">${t ? '<button class="btn sec" id="tdel" style="background:#fee2e2;color:#991b1b">Löschen</button>' : ''}<button class="btn sec" id="tcan">Abbrechen</button><button class="btn grow" id="tsave">Speichern</button></div>`, (w, close) => {
+    const upd = () => { const p = proj($('#tp').value); if (p) { $('#tc').value = p.jobId; $('#tc').disabled = true; } else $('#tc').disabled = false; };
+    $('#tp').onchange = upd; upd();
+    $('#tcan').onclick = close;
+    if (t) $('#tdel').onclick = async () => { if (confirm('Aufgabe löschen?')) { await Store.del('todos', t.id); close(); } };
+    $('#tsave').onclick = async () => {
+      const text = $('#tt').value.trim(); if (!text) { toast('Text fehlt'); return; }
+      const c = $('#tc').value;
+      await Store.put('todos', Object.assign({}, t || { created: new Date().toISOString(), done: false }, { text, cal: c, jobId: L.jobById(S.data.settings, c) ? c : '', projectId: $('#tp').value, date: $('#td').value }));
+      close();
+    };
+  });
+}
+function projModal(p) {
+  const s = S.data.settings, v = p ? clone(p) : { name: '', jobId: (s.jobs.find(j => j.type === 'selbst') || s.jobs[0]).id };
+  modal(`<h3>${p ? 'Projekt bearbeiten' : 'Neues Projekt'}</h3>
+  <label>Name</label><input id="pn" value="${esc(v.name)}" placeholder="z. B. Umbau Vierfamilienhaus">
+  <label>Gehört zu Job</label><select id="pj">${s.jobs.map(j => `<option value="${j.id}" ${j.id === v.jobId ? 'selected' : ''}>${esc(j.name)}</option>`).join('')}</select>
+  <div class="row" style="margin-top:14px">${p ? '<button class="btn sec" id="pdel" style="background:#fee2e2;color:#991b1b">Löschen</button>' : ''}<button class="btn sec" id="pcan">Abbrechen</button><button class="btn grow" id="psave">Speichern</button></div>`, (w, close) => {
+    $('#pcan').onclick = close;
+    if (p) $('#pdel').onclick = async () => { if (confirm('Projekt löschen? Termine und Einträge bleiben erhalten.')) { await Store.del('projects', p.id); close(); } };
+    $('#psave').onclick = async () => { const n = $('#pn').value.trim(); if (!n) { toast('Name fehlt'); return; } await Store.put('projects', Object.assign({}, p || {}, { name: n, jobId: $('#pj').value })); close(); };
+  });
 }
 
 /* ---------- Gehalt ---------- */
@@ -515,65 +999,71 @@ function vGeld(m) {
   <div class="row between" style="border-top:2px solid var(--line);padding-top:8px;margin-top:4px"><b>Gesamt ${MON[mo]}</b><b class="big" style="font-size:20px">${eur(sm.total)}</b></div>
   <div class="mute">Brutto-Übersicht. Werkstudent = gerundete Stunden × Stundenlohn.</div></div>
   ${self ? `<div class="card"><h2>Einnahmen ${esc(self.name)}</h2>
-  <div class="grid3"><input type="date" id="id" value="${L.dateKey(new Date())}"><input type="number" id="ib" placeholder="Betrag €" step="0.01"><input id="ip" placeholder="Projekt"></div>
+  <div class="grid3"><input type="date" id="id" value="${L.dateKey(new Date())}"><input type="number" id="ib" placeholder="Betrag €" step="0.01"><select id="ip">${projOptions(self.id, '')}</select></div>
   <button class="btn block" id="iadd" style="margin-top:8px">+ Einnahme eintragen</button>
   <div class="list" style="margin-top:6px">${inc.map(i => `<div class="item" style="cursor:default"><div class="grow"><b>${eur(+i.betrag)}</b> <span class="mute">${L.fmtDate(i.date)} · ${esc(i.projekt || '')}</span></div><button class="btn sec sm" data-idel="${i.id}">✕</button></div>`).join('') || '<div class="mute">Keine Einnahmen in diesem Monat.</div>'}</div></div>` : ''}
   <div class="card"><h2>Jahr ${y}</h2><table><tr><th>Monat</th>${s.jobs.map(j => `<th class="r">${esc(j.name.slice(0, 10))}</th>`).join('')}<th class="r">Summe</th></tr>
   ${months.map((r, i) => `<tr><td>${MON[i].slice(0, 3)}</td>${s.jobs.map(j => `<td class="r">${r.jobs[j.id].amount ? eur(r.jobs[j.id].amount).replace(/\s?€/, '') : '–'}</td>`).join('')}<td class="r"><b>${eur(r.total).replace(/\s?€/, '')}</b></td></tr>`).join('')}
-  <tr><td><b>Gesamt</b></td>${s.jobs.map(j => `<td class="r"><b>${eur(months.reduce((a, r) => a + r.jobs[j.id].amount, 0)).replace(/\s?€/, '')}</b></td>`).join('')}<td class="r"><b>${eur(yTot)}</b></td></tr></table>
-  <div class="mute" style="margin-top:6px">Minijob: Festgehalt wird jeden Monat angesetzt (${Object.entries(s.minijobSalary).map(([k, v]) => k + ': ' + eur(v)).join(', ')}).</div></div>`;
+  <tr><td><b>Gesamt</b></td>${s.jobs.map(j => `<td class="r"><b>${eur(months.reduce((a, r) => a + r.jobs[j.id].amount, 0)).replace(/\s?€/, '')}</b></td>`).join('')}<td class="r"><b>${eur(yTot)}</b></td></tr></table></div>`;
   $('#gp').onclick = () => { moneyRef = new Date(y, mo - 1, 1); renderMainOnly(); };
   $('#gn').onclick = () => { moneyRef = new Date(y, mo + 1, 1); renderMainOnly(); };
   if (self) {
-    $('#iadd').onclick = async () => { const b = parseFloat($('#ib').value); if (!b) { toast('Betrag fehlt'); return; } await Store.put('income', { date: $('#id').value, betrag: b, projekt: $('#ip').value.trim(), jobId: self.id }); toast('Einnahme gespeichert'); };
+    $('#iadd').onclick = async () => { const b = parseFloat($('#ib').value); if (!b) { toast('Betrag fehlt'); return; } const p = proj($('#ip').value); await Store.put('income', { date: $('#id').value, betrag: b, projekt: p ? p.name : '', projectId: p ? p.id : '', jobId: self.id }); toast('Einnahme gespeichert'); };
     m.querySelectorAll('[data-idel]').forEach(x => x.onclick = () => { if (confirm('Einnahme löschen?')) Store.del('income', x.dataset.idel); });
   }
 }
 
 /* ---------- Mehr / Einstellungen ---------- */
+let reportMonth = null;
+function defaultReportMonth() { const n = new Date(); const d = n.getDate() <= 10 ? new Date(n.getFullYear(), n.getMonth() - 1, 1) : n; return d.getFullYear() + '-' + L.pad(d.getMonth() + 1); }
 function vMehr(m) {
   const d = S.data, s = d.settings;
-  const slots = d.slots.slice().sort((a, b) => a.weekday - b.weekday || a.from.localeCompare(b.from));
   const pushState = !('Notification' in window) ? 'nicht unterstützt (App erst zum Home-Bildschirm hinzufügen)' : Notification.permission === 'granted' ? 'aktiv ✓' : Notification.permission === 'denied' ? 'blockiert (in den Handy-Einstellungen erlauben)' : 'aus';
+  const rm = reportMonth || defaultReportMonth();
+  const repJob = (s.jobs.find(j => j.type === 'werkstudent') || s.jobs[0]).id;
   m.innerHTML = `
+  <div class="card" id="export"><h2>📄 Monatsnachweis</h2>
+  <div class="grid2"><div><label>Job</label><select id="xj">${s.jobs.map(j => `<option value="${j.id}" ${j.id === repJob ? 'selected' : ''}>${esc(j.name)}</option>`).join('')}</select></div>
+  <div><label>Monat</label><input type="month" id="xm" value="${rm}"></div></div>
+  <label class="row" style="margin-top:12px;color:var(--ink);font-size:14px"><input type="checkbox" id="xo" checked style="width:20px"> Nebentätigkeiten & Gesamt pro Woche</label>
+  <div class="grid2" style="margin-top:10px"><button class="btn" id="xp">PDF</button><button class="btn" id="xx">Excel</button></div>
+  <div class="mute" style="margin-top:6px">Kopf: Name, Firma, Monat · Tabelle nach Wochen · Unterschriften für dich und die zuständige Person.</div></div>
+
   <div class="card"><h2>🔔 Push-Nachrichten</h2><div class="row between"><span class="mute">Status: ${pushState}</span><button class="btn sm" id="push">Aktivieren</button></div>
-  <div class="mute" style="margin-top:6px">Warnungen bei ${s.warnAt} h und 20 h, Regelverstöße, To-dos am Vortag, neue Semestertermine.</div></div>
+  <div class="mute" style="margin-top:6px">Termine (Start/Stopp), Sonntag 18 Uhr Potenzial, Monatsende, 16/20 h, Aufgaben, Semestertermine.</div></div>
 
-  <div class="card"><h2>🗓️ Stundenplan & feste Arbeitszeiten</h2><div class="mute">Wöchentlich wiederkehrend. Vorlesungen gelten nur in den 20-h-Phasen.</div>
-  <div class="list">${slots.map(sl => `<div class="item" data-sl="${sl.id}"><span class="dot" style="background:${sl.kind === 'uni' ? '#9ca3af' : job(sl.jobId).color}"></span><div class="grow">${WD[sl.weekday - 1]} ${sl.from}–${sl.to} · <b>${esc(sl.kind === 'uni' ? (sl.title || 'Vorlesung') : job(sl.jobId).name)}</b></div><span class="mute">✎</span></div>`).join('') || '<div class="mute" style="padding:8px 0">Noch nichts eingetragen.</div>'}</div>
-  <button class="btn sec block" id="sladd">+ Termin hinzufügen</button></div>
+  <div class="card"><h2>👤 Profil</h2><label>Dein Name (für Nachweise)</label><input id="pname" value="${esc(s.profile.name || '')}" placeholder="Vorname Nachname"></div>
 
-  <div class="card"><h2>🎓 HTWG-Termine (20-h-Phasen)</h2><div class="mute">In diesen Zeiträumen gilt die 20-h-Grenze, sonst Semesterferien. Sichere Variante: inkl. Prüfungszeiträume.</div>
-  <div class="list">${s.semesters.slice().sort((a, b) => a.start.localeCompare(b.start)).map(p => `<div class="item" data-sem="${p.id}"><div class="grow"><b>${esc(p.name)}</b> <span class="mute">${L.fmtDate(p.start)}${p.start.slice(0, 4)} – ${L.fmtDate(p.end)}${p.end.slice(0, 4)}</span>${p.note ? `<div class="mute">${esc(p.note)}</div>` : ''}</div><span class="mute">✎</span></div>`).join('')}</div>
-  <button class="btn sec block" id="semadd">+ Semester hinzufügen</button></div>
-
-  <div class="card"><h2>💼 Jobs</h2>${s.jobs.map((j, i) => `<div style="padding:6px 0;border-bottom:1px solid var(--line)"><div class="row"><input type="color" data-jc="${i}" value="${j.color}" style="width:44px;padding:2px;height:38px"><input data-jn="${i}" value="${esc(j.name)}"></div>
+  <div class="card"><h2>💼 Jobs</h2>${s.jobs.map((j, i) => `<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div class="row"><input type="color" data-jc="${i}" value="${j.color}" style="width:44px;padding:2px;height:38px"><input data-jn="${i}" value="${esc(j.name)}"></div>
+  <div class="grid2"><div><label>Firma</label><input data-jf="${i}" value="${esc(j.firma || '')}" placeholder="${j.type === 'selbst' ? 'dein Firmenname' : 'z. B. Muster GmbH'}"></div>
+  <div><label>${j.type === 'selbst' ? 'Ansprechpartner (optional)' : 'Zuständige Person'}</label><input data-jz="${i}" value="${esc(j.zustaendig || '')}" placeholder="unterschreibt als genehmigt"></div></div>
   ${j.type === 'werkstudent' ? `<label>Stundenlohn (€)</label><input type="number" step="0.01" data-jr="${i}" value="${j.rate}">` : ''}</div>`).join('')}
   <label>Minijob-Festgehalt pro Jahr (€/Monat)</label>${Object.entries(s.minijobSalary).sort().map(([y, v]) => `<div class="row" style="margin-bottom:6px"><span style="width:60px">${y}</span><input type="number" data-ms="${y}" value="${v}"></div>`).join('')}
   <button class="btn sec sm" id="msadd">+ Jahr</button></div>
+
+  <div class="card"><h2>🎓 HTWG-Termine (20-h-Phasen)</h2><div class="mute">In diesen Zeiträumen gilt die 20-h-Grenze, sonst Semesterferien. Sichere Variante: inkl. Prüfungszeiträume. Den Stundenplan trägst du als wöchentliche Uni-Termine im Kalender ein.</div>
+  <div class="list">${s.semesters.slice().sort((a, b) => a.start.localeCompare(b.start)).map(p => `<div class="item" data-sem="${p.id}"><div class="grow"><b>${esc(p.name)}</b> <span class="mute">${dLong(p.start)} – ${dLong(p.end)}</span>${p.note ? `<div class="mute">${esc(p.note)}</div>` : ''}</div><span class="mute">✎</span></div>`).join('')}</div>
+  <button class="btn sec block" id="semadd">+ Semester hinzufügen</button></div>
 
   <div class="card"><h2>⚖️ Regeln</h2>
   <div class="grid2"><div><label>Vorwarnung ab (h/Woche)</label><input type="number" id="rw" value="${s.warnAt}"></div><div><label>Max. h pro Tag</label><input type="number" id="rd" value="${s.maxDay}"></div>
   <div><label>Tag beginnt</label><input type="time" id="rf" value="${s.dayFrom}"></div><div><label>Tag endet</label><input type="time" id="rt" value="${s.dayTo}"></div></div>
   <label class="row" style="margin-top:12px;color:var(--ink);font-size:14px"><input type="checkbox" id="rx" ${s.allowException ? 'checked' : ''} style="width:20px"> Ausnahme: über 20 h abends/nachts/Wochenende erlauben</label>
-  <div class="mute">Standard aus (sichere Variante). Wenn an: Limit ${s.ferienLimit} h, jede Woche über 20 h verbraucht eine der 26 Wochen – und die Mehrarbeit muss wirklich abends/nachts/am Wochenende liegen.</div></div>
+  <div class="mute">Standard aus (sichere Variante). Wenn an: Limit ${s.ferienLimit} h, jede Woche über 20 h verbraucht eine der 26 Wochen.</div></div>
 
-  <div class="card"><h2>📤 Export & Sicherung</h2>
-  <select id="xj"><option value="">Alle Jobs</option>${s.jobs.map(j => `<option value="${j.id}">${esc(j.name)}</option>`).join('')}</select>
-  <div class="grid2" style="margin-top:8px"><input type="date" id="xf" value="${L.dateKey(new Date(new Date().getFullYear(), new Date().getMonth(), 1))}"><input type="date" id="xt" value="${L.dateKey(new Date())}"></div>
-  <div class="grid2" style="margin-top:8px"><button class="btn" id="xx">Excel</button><button class="btn" id="xp">PDF</button></div>
-  <div class="grid2" style="margin-top:8px"><button class="btn sec" id="xb">Datensicherung</button><button class="btn sec" id="xi">Sicherung laden</button></div><input type="file" id="xif" accept=".json" style="display:none"></div>
+  <div class="card"><h2>💾 Datensicherung</h2><div class="grid2"><button class="btn sec" id="xb">Sicherung speichern</button><button class="btn sec" id="xi">Sicherung laden</button></div><input type="file" id="xif" accept=".json" style="display:none"></div>
 
-  <div class="card"><h2>👤 Konto</h2><div class="row between"><span class="mute">${esc(S.user.email || '')}</span>${DEMO ? '' : '<button class="btn sec sm" id="lo">Abmelden</button>'}</div></div>
-  <div class="mute" style="text-align:center;margin:10px 0">Stundo · Hinweise ohne Gewähr, keine Rechtsberatung. Im Zweifel bei der Krankenkasse nachfragen.</div>`;
+  <div class="card"><h2>Konto</h2><div class="row between"><span class="mute">${esc(S.user.email || '')}</span>${DEMO ? '' : '<button class="btn sec sm" id="lo">Abmelden</button>'}</div></div>
+  <div class="mute" style="text-align:center;margin:10px 0">Hinweise ohne Gewähr, keine Rechtsberatung. Im Zweifel bei der Krankenkasse nachfragen.</div>`;
 
   $('#push').onclick = enablePush;
-  $('#sladd').onclick = () => slotModal(null);
-  m.querySelectorAll('[data-sl]').forEach(x => x.onclick = () => slotModal(d.slots.find(z => z.id === x.dataset.sl)));
   $('#semadd').onclick = () => semModal(null);
   m.querySelectorAll('[data-sem]').forEach(x => x.onclick = () => semModal(s.semesters.find(z => z.id === x.dataset.sem)));
   const save = () => Store.saveSettings();
+  $('#pname').onchange = e => { s.profile = { name: e.target.value.trim() }; save(); };
   m.querySelectorAll('[data-jn]').forEach(x => x.onchange = () => { s.jobs[x.dataset.jn].name = x.value.trim() || s.jobs[x.dataset.jn].name; save(); });
+  m.querySelectorAll('[data-jf]').forEach(x => x.onchange = () => { s.jobs[x.dataset.jf].firma = x.value.trim(); save(); });
+  m.querySelectorAll('[data-jz]').forEach(x => x.onchange = () => { s.jobs[x.dataset.jz].zustaendig = x.value.trim(); save(); });
   m.querySelectorAll('[data-jc]').forEach(x => x.onchange = () => { s.jobs[x.dataset.jc].color = x.value; save(); });
   m.querySelectorAll('[data-jr]').forEach(x => x.onchange = () => { s.jobs[x.dataset.jr].rate = +x.value || 0; save(); });
   m.querySelectorAll('[data-ms]').forEach(x => x.onchange = () => { s.minijobSalary[x.dataset.ms] = +x.value || 0; save(); });
@@ -582,29 +1072,11 @@ function vMehr(m) {
   $('#rd').onchange = e => { s.maxDay = +e.target.value || 10; save(); };
   $('#rf').onchange = e => { s.dayFrom = e.target.value; save(); };
   $('#rt').onchange = e => { s.dayTo = e.target.value; save(); };
-  $('#rx').onchange = e => { if (e.target.checked && !confirm('Ausnahme aktivieren? Dann zeigt Stundo mehr Freiraum an. Nutze das nur, wenn die Mehrarbeit wirklich abends, nachts oder am Wochenende liegt.')) { e.target.checked = false; return; } s.allowException = e.target.checked; save(); };
-  $('#xx').onclick = () => exportExcel(); $('#xp').onclick = () => exportPDF();
+  $('#rx').onchange = e => { if (e.target.checked && !confirm('Ausnahme aktivieren? Nutze das nur, wenn die Mehrarbeit wirklich abends, nachts oder am Wochenende liegt.')) { e.target.checked = false; return; } s.allowException = e.target.checked; save(); };
+  $('#xm').onchange = e => { reportMonth = e.target.value; };
+  $('#xp').onclick = () => exportReport('pdf'); $('#xx').onclick = () => exportReport('xlsx');
   $('#xb').onclick = backup; $('#xi').onclick = () => $('#xif').click(); $('#xif').onchange = restore;
   if (!DEMO) $('#lo').onclick = () => S.fb.auth.signOut(S.fb.a);
-}
-function slotModal(sl) {
-  const s = S.data.settings, v = sl || { kind: 'uni', weekday: 1, from: '08:00', to: '09:30', title: '' };
-  const kindVal = v.kind === 'uni' ? 'uni' : 'job:' + v.jobId;
-  modal(`<h3>${sl ? 'Termin bearbeiten' : 'Neuer Termin'}</h3>
-  <label>Art</label><select id="sk"><option value="uni" ${kindVal === 'uni' ? 'selected' : ''}>Vorlesung / Uni</option>${s.jobs.filter(j => j.type !== 'selbst').map(j => `<option value="job:${j.id}" ${kindVal === 'job:' + j.id ? 'selected' : ''}>Feste Zeit: ${esc(j.name)}</option>`).join('')}</select>
-  <label>Titel (optional)</label><input id="sti" value="${esc(v.title || '')}" placeholder="z. B. Baukonstruktion">
-  <div class="grid3"><div><label>Wochentag</label><select id="sw">${WD.map((w, i) => `<option value="${i + 1}" ${+v.weekday === i + 1 ? 'selected' : ''}>${w}</option>`).join('')}</select></div>
-  <div><label>Von</label><input type="time" id="sf" value="${v.from}"></div><div><label>Bis</label><input type="time" id="st" value="${v.to}"></div></div>
-  <div class="row" style="margin-top:14px">${sl ? '<button class="btn sec" id="sdel" style="background:#fee2e2;color:#991b1b">Löschen</button>' : ''}<button class="btn sec" id="scan">Abbrechen</button><button class="btn grow" id="ssave">Speichern</button></div>`,
-  (w, close) => {
-    $('#scan').onclick = close;
-    if (sl) $('#sdel').onclick = async () => { await Store.del('slots', sl.id); close(); };
-    $('#ssave').onclick = async () => {
-      const k = $('#sk').value, o = Object.assign({}, sl || {}, { kind: k === 'uni' ? 'uni' : 'job', jobId: k === 'uni' ? '' : k.slice(4), weekday: +$('#sw').value, from: $('#sf').value, to: $('#st').value, title: $('#sti').value.trim() });
-      if (L.hm(o.to) <= L.hm(o.from)) { toast('Ende muss nach Beginn liegen.'); return; }
-      await Store.put('slots', o); close();
-    };
-  });
 }
 function semModal(p) {
   const s = S.data.settings, v = p || { name: '', start: '', end: '', note: '' };
@@ -641,33 +1113,99 @@ async function enablePush() {
   } catch (e) { toast('Push-Fehler: ' + e.message, 6000); }
 }
 
-/* ---------- Export ---------- */
-function exportRows() {
-  const s = S.data.settings, jf = $('#xj').value, f = $('#xf').value, t = $('#xt').value;
-  return S.data.entries.filter(e => (!jf || e.jobId === jf) && L.dateKey(e.start) >= f && L.dateKey(e.start) <= t)
-    .sort((a, b) => new Date(a.start) - new Date(b.start))
-    .map(e => ({ Datum: L.fmtDate(L.dateKey(e.start)) + L.dateKey(e.start).slice(0, 4), KW: L.isoWeek(e.start), Job: job(e.jobId).name, Von: timeOf(e.start), Bis: timeOf(e.end), 'Pause (min)': +e.pause || 0, 'Stunden': Math.round(L.roundedMin(e, s.rounding) / 60 * 100) / 100, Projekt: e.projekt || '', Beschreibung: e.beschreibung || '', 'Geändert': e.history && e.history.length ? 'ja (' + e.history.length + 'x)' : '' }));
-}
+/* ---------- Monatsnachweis (PDF / Excel) ---------- */
 function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
-async function exportExcel() {
-  const rows = exportRows(); if (!rows.length) { toast('Keine Einträge im Zeitraum.'); return; }
-  try { if (!window.XLSX) await loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'); } catch (e) { toast('Excel-Modul konnte nicht geladen werden.'); return; }
-  const ws = XLSX.utils.json_to_sheet(rows); ws['!cols'] = [{ wch: 11 }, { wch: 4 }, { wch: 18 }, { wch: 6 }, { wch: 6 }, { wch: 10 }, { wch: 8 }, { wch: 22 }, { wch: 40 }, { wch: 10 }];
-  const sum = rows.reduce((a, r) => a + r.Stunden, 0); XLSX.utils.sheet_add_aoa(ws, [[], ['Summe', '', '', '', '', '', Math.round(sum * 100) / 100]], { origin: -1 });
-  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Zeiten');
-  XLSX.writeFile(wb, `Stundo_${$('#xf').value}_bis_${$('#xt').value}.xlsx`);
+function reportData() {
+  const s = S.data.settings, jobId = $('#xj').value, [y, mo] = $('#xm').value.split('-').map(Number);
+  const j = job(jobId), rep = L.monthReport(S.data, jobId, y, mo - 1);
+  return { s, j, y, mo: mo - 1, rep, withOthers: $('#xo').checked, monthName: MON[mo - 1] + ' ' + y, file: `Stundennachweis_${j.name.replace(/[^A-Za-z0-9ÄÖÜäöüß]+/g, '_')}_${y}-${L.pad(mo)}` };
 }
-function exportPDF() {
-  const rows = exportRows(); if (!rows.length) { toast('Keine Einträge im Zeitraum.'); return; }
-  const jf = $('#xj').value, sum = rows.reduce((a, r) => a + r.Stunden, 0);
-  $('#print').innerHTML = `<h2>Stundennachweis ${esc(jf ? job(jf).name : 'alle Jobs')}</h2><p>Zeitraum: ${esc(L.fmtDate($('#xf').value) + $('#xf').value.slice(0, 4))} – ${esc(L.fmtDate($('#xt').value) + $('#xt').value.slice(0, 4))} · Erstellt ${new Date().toLocaleDateString('de-DE')}</p>
-  <table><tr>${Object.keys(rows[0]).map(k => `<th>${k}</th>`).join('')}</tr>${rows.map(r => `<tr>${Object.values(r).map(v => `<td>${esc(typeof v === 'number' ? String(v).replace('.', ',') : v)}</td>`).join('')}</tr>`).join('')}
-  <tr><td colspan="6"><b>Summe</b></td><td><b>${String(Math.round(sum * 100) / 100).replace('.', ',')}</b></td><td colspan="3"></td></tr></table>`;
-  setTimeout(() => window.print(), 50);
+async function deliver(blob, name, type) {
+  const file = new File([blob], name, { type });
+  if (navigator.canShare && navigator.canShare({ files: [file] }) && /iPhone|iPad|Android/i.test(navigator.userAgent)) {
+    try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+async function exportReport(kind) {
+  const R = reportData();
+  if (!R.rep.weeks.some(w => w.rows.length)) { toast('Keine Einträge für ' + R.j.name + ' im ' + R.monthName + '.'); return; }
+  try {
+    if (kind === 'pdf') {
+      if (!window.jspdf) await loadScript('https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js');
+      if (!window.jspdf.jsPDF.API.autoTable) await loadScript('https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js');
+      const blob = buildPDF(R); await deliver(blob, R.file + '.pdf', 'application/pdf');
+    } else {
+      if (!window.XLSX) await loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
+      const blob = buildXLSX(R); await deliver(blob, R.file + '.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    }
+  } catch (e) { toast('Export fehlgeschlagen: ' + (e.message || 'Modul nicht geladen'), 6000); }
+}
+function weekLabel(w) { return `KW ${w.kw} (${L.fmtDate(L.dateKey(w.from))}–${L.fmtDate(L.dateKey(w.to))})`; }
+function buildPDF(R) {
+  const { jsPDF } = window.jspdf, doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const name = R.s.profile.name || '', firma = R.j.firma || '', boss = R.j.zustaendig || '';
+  doc.setProperties({ title: 'Stundennachweis ' + R.j.name + ' ' + R.monthName, creator: name, author: name });
+  let y = 20;
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.text('Stundennachweis ' + R.j.name, 20, y); y += 7;
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.text(R.monthName, 20, y); y += 6;
+  doc.setFontSize(10); doc.setTextColor(90); doc.text([name, firma].filter(Boolean).join('  ·  '), 20, y); doc.setTextColor(0); y += 6;
+  const body = [];
+  R.rep.weeks.forEach(w => {
+    if (!w.rows.length) return;
+    body.push([{ content: weekLabel(w), colSpan: 4, styles: { fontStyle: 'bold', fillColor: [238, 242, 241] } }]);
+    w.rows.forEach(r => { const e = r.entry; body.push([dLong(L.dateKey(e.start)), timeOf(e.start), timeOf(e.end), h1(r.min)]); });
+    const jobTxt = R.j.name + ' ' + h1(w.jobMonth) + ' h';
+    let restTxt = '';
+    if (R.withOthers) restTxt = (w.partial ? 'ganze KW: ' + R.j.name + ' ' + h1(w.jobWeek) + ' h  ·  ' : '') + 'Nebentätigkeiten ' + h1(w.otherWeek) + ' h  ·  Gesamt ' + h1(w.totalWeek) + ' h';
+    body.push([{ content: jobTxt, colSpan: 2, styles: { fontStyle: 'bold' } }, { content: restTxt, colSpan: 2, styles: { fontSize: 8, textColor: 90, halign: 'right' } }]);
+  });
+  doc.autoTable({
+    startY: y, head: [['Datum', 'Von', 'Bis', 'Stunden']], body, theme: 'grid', margin: { left: 20, right: 20 },
+    styles: { fontSize: 10, cellPadding: 2, lineColor: [210, 215, 213], lineWidth: 0.2 },
+    headStyles: { fillColor: [255, 255, 255], textColor: 0, fontStyle: 'bold' },
+    didParseCell: c => { if (c.section === 'head' && c.column.index === 3) c.cell.styles.halign = 'right'; },
+    columnStyles: { 0: { cellWidth: 45 }, 1: { cellWidth: 35 }, 2: { cellWidth: 35 }, 3: { halign: 'right' } }
+  });
+  y = doc.lastAutoTable.finalY + 10;
+  if (y > 240) { doc.addPage(); y = 25; }
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(12);
+  doc.text('Gesamtstunden ' + R.j.name + ' ' + R.monthName + ': ' + h1(R.rep.total) + ' h', 20, y);
+  y += 30;
+  doc.setDrawColor(0); doc.setLineWidth(0.3);
+  doc.line(20, y, 95, y); doc.line(115, y, 190, y);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(90);
+  doc.text('Datum, Unterschrift', 20, y + 4); doc.text('Datum, Unterschrift (genehmigt)', 115, y + 4);
+  doc.setFontSize(9); doc.setTextColor(0);
+  if (name) doc.text(name, 20, y + 9);
+  if (boss) doc.text(boss, 115, y + 9);
+  return doc.output('blob');
+}
+function buildXLSX(R) {
+  const name = R.s.profile.name || '', aoa = [];
+  aoa.push(['Stundennachweis ' + R.j.name]); aoa.push([R.monthName]); aoa.push([[name, R.j.firma || ''].filter(Boolean).join(' · ')]); aoa.push([]);
+  aoa.push(['Datum', 'Von', 'Bis', 'Stunden']);
+  R.rep.weeks.forEach(w => {
+    if (!w.rows.length) return;
+    aoa.push([weekLabel(w)]);
+    w.rows.forEach(r => { const e = r.entry; aoa.push([dLong(L.dateKey(e.start)), timeOf(e.start), timeOf(e.end), Math.round(r.min / 6) / 10]); });
+    const row = [R.j.name, '', '', Math.round(w.jobMonth / 6) / 10];
+    if (R.withOthers) { row.push('Nebentätigkeiten', Math.round(w.otherWeek / 6) / 10, 'Gesamt', Math.round(w.totalWeek / 6) / 10); if (w.partial) row.push('(ganze KW, ' + R.j.name + ' ' + h1(w.jobWeek) + ' h)'); }
+    aoa.push(row);
+  });
+  aoa.push([]); aoa.push(['Gesamtstunden ' + R.j.name + ' ' + R.monthName, '', '', Math.round(R.rep.total / 6) / 10]);
+  aoa.push([]); aoa.push([]); aoa.push(['______________________', '', '', '', '______________________']);
+  aoa.push(['Datum, Unterschrift', '', '', '', 'Datum, Unterschrift (genehmigt)']);
+  aoa.push([name, '', '', '', R.j.zustaendig || '']);
+  const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = [{ wch: 26 }, { wch: 8 }, { wch: 8 }, { wch: 9 }, { wch: 18 }, { wch: 8 }, { wch: 8 }, { wch: 8 }];
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Nachweis');
+  const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+  return new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 }
 function backup() {
   const blob = new Blob([JSON.stringify({ app: 'Stundo', at: new Date().toISOString(), data: S.data }, null, 1)], { type: 'application/json' });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'Stundo_Sicherung_' + L.dateKey(new Date()) + '.json'; a.click();
+  deliver(blob, 'Sicherung_' + L.dateKey(new Date()) + '.json', 'application/json');
 }
 async function restore(ev) {
   const f = ev.target.files[0]; if (!f) return;
@@ -681,9 +1219,12 @@ async function restore(ev) {
 }
 
 /* ---------- Start ---------- */
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
-document.addEventListener('visibilitychange', () => { if (!document.hidden && S.user) renderMainOnly(); });
-Store.init().then(() => render()).catch(e => { $('#app').innerHTML = `<div class="login"><h1>Stundo</h1><p style="color:var(--red)">Fehler beim Start: ${esc(e.message)}</p><p class="mute">Prüfe config.js.</p></div>`; });
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+  navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.url) { const u = new URL(e.data.url, location.href).searchParams; pending = { a: u.get('a'), ev: u.get('ev'), m: u.get('m') }; runPending(); } });
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.user) { autoStopCheck(); renderMainOnly(); } });
+Store.init().then(() => { render(); if (DEMO) runPending(); }).catch(e => { $('#app').innerHTML = `<div class="login"><h1>Stundo</h1><p style="color:var(--red)">Fehler beim Start: ${esc(e.message)}</p><p class="mute">Prüfe config.js.</p></div>`; });
 render();
 </script>
 </body>
